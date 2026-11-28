@@ -1,6 +1,9 @@
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Pencil, RefreshCw } from "lucide-react";
 import RunActions from "@components/runs/RunActions";
+import RunNameEditor from "@components/runs/RunNameEditor";
 import Button, { ButtonLink } from "@components/ui/Button";
+import IconButton from "@components/ui/IconButton";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
 import { runName } from "@utils/calendar";
@@ -15,10 +18,12 @@ type SelectedRunDetailsProps = {
   onQueue: (runId: string) => void;
 };
 
-// Figma "Selected run": the run's name (with Re-run once it's loaded), its headline
+// Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
+// once it's loaded), its headline
 // numbers, then its main action: Open dashboard when loaded, otherwise RunActions'
 // Queue/Retry pipeline, progress bar or queue position.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
+  const [isRenaming, setIsRenaming] = useState(false);
   // Only runs in OrionDB have laps; others would 404.
   const { lapSummary, lapSummaryIsLoading, lapSummaryError } = useRunLapSummary(row.runId, {
     enabled: row.canOpen,
@@ -34,9 +39,35 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
-        <h3 id="selected-run-heading" className={styles.heading} title={row.runId}>
-          {runName(row)}
-        </h3>
+        {isRenaming ? (
+          // Edits in place: the wrapper gives it the heading's font.
+          <div className={styles.titleEditor}>
+            <RunNameEditor
+              runId={row.runId}
+              name={row.name}
+              variant="inline"
+              onDone={() => setIsRenaming(false)}
+            />
+          </div>
+        ) : (
+          <div className={styles.title}>
+            <h3
+              id="selected-run-heading"
+              className={styles.heading}
+              title={row.runId}
+              // Mouse shortcut for the Rename button beside it.
+              onDoubleClick={row.canOpen ? () => setIsRenaming(true) : undefined}
+            >
+              {runName(row)}
+            </h3>
+            {/* Names live on the OrionDB run, which exists once a job has been queued. */}
+            {row.canOpen && (
+              <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
+                <Pencil aria-hidden="true" />
+              </IconButton>
+            )}
+          </div>
+        )}
         {row.status === "loaded" && (
           <Button
             variant="secondary"

@@ -136,4 +136,6 @@ export const formatMonthHeading = (month: MonthKey) =>
   monthHeadingFormat.format(parseMonthKey(month));
 
 // A run's short name, "Run 3adaad41": the start of its Penelope run.id.
-export const runName = (row: RunRow) => `Run ${row.runId.slice(0, 8)}`;
+// The user's name for the run, else a short form of its id.
+export const runName = (row: Pick<RunRow, "runId" | "name">) =>
+  row.name ?? `Run ${row.runId.slice(0, 8)}`;

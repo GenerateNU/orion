@@ -14,6 +14,27 @@
   min-height: 36px;
 }
 
+/* The name with its rename button right after it. */
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The inline rename field in the heading's place: same font, shrinks before the
+   Re-run button does. */
+.titleEditor {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  font: var(--type-heading-h3);
+}
+
+.header > :not(.titleEditor, .title) {
+  flex-shrink: 0;
+}
+
 /* Heading/H3 */
 .heading {
   overflow: hidden;

@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, delete, exists, select, update
+from sqlalchemy import Select, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.sql.dml import ReturningDelete, ReturningInsert, ReturningUpdate
 
@@ -122,6 +122,13 @@ def select_run(run_id: str) -> Select[Run]:
     return select(Run).where(Run.run_id == run_id)
 
 
+def select_run_named(name: str, exclude_run_id: str) -> Select[str]:
+    """Id of a run other than `exclude_run_id` already called `name` (ignoring case)."""
+    return select(Run.run_id).where(
+        func.lower(Run.name) == name.lower(), Run.run_id != exclude_run_id
+    )
+
+
 def select_laps(run_id: str) -> Select[Lap]:
     """One run's detected laps, in lap order."""
     return select(Lap).where(Lap.run_id == run_id).order_by(Lap.lap_id)
@@ -147,6 +154,11 @@ def insert_run(
 def update_run(run_id: str, **values: datetime | None) -> ReturningUpdate[Run]:
     """Set the given columns on a run, returning it. Returns no row if it doesn't exist."""
     return update(Run).where(Run.run_id == run_id).values(**values).returning(Run)
+
+
+def update_run_name(run_id: str, name: str | None) -> ReturningUpdate[Run]:
+    """Rename a run (None clears the name), returning it. No row if it doesn't exist."""
+    return update(Run).where(Run.run_id == run_id).values(name=name).returning(Run)
 
 
 def delete_run(run_id: str) -> ReturningDelete[str]:

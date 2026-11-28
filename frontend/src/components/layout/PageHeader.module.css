@@ -25,6 +25,24 @@
   font: var(--type-heading-h1);
 }
 
+/* While editing, the row stays on one line so the badge doesn't drop below; the
+   editor shrinks instead. It gets the title's font, so an editor that inherits it
+   (RunNameEditor variant="inline") edits in place at the same size. */
+.editing {
+  flex-wrap: nowrap;
+}
+
+.editing > :not(.titleEditor) {
+  flex-shrink: 0;
+}
+
+.titleEditor {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  font: var(--type-heading-h1);
+}
+
 .description {
   font: var(--type-body-m);
   color: var(--text-muted);
@@ -37,6 +55,10 @@
 .entity .title {
   font: var(--type-data-readout-l);
   overflow-wrap: anywhere;
+}
+
+.entity .titleEditor {
+  font: var(--type-data-readout-l);
 }
 
 .entity .description {

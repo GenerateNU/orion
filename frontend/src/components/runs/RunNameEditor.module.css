@@ -1,0 +1,79 @@
+/* The name field takes the row; Save/Cancel sit beside it, aligned to the field
+   (not the error text under it). */
+.form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* variant="inline": the heading's own text, made editable. Font and line height come
+   from the heading's container; the ring is a box-shadow and the padding is cancelled
+   by a negative margin, so the text sits exactly where the heading's did and the row
+   keeps its height. */
+
+/* Input and an invisible copy of its text share one grid cell: the copy sets the
+   width, capped at the space available. */
+.sizer {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 calc(-1 * var(--space-1));
+}
+
+.sizer::after {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  padding: 0 var(--space-1);
+  font: inherit;
+  white-space: pre;
+  visibility: hidden;
+  /* A trailing space leaves room for the caret. */
+  content: attr(data-value) " ";
+}
+
+.inline {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: none;
+  border-radius: var(--radius-sm);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--border-default);
+}
+
+.inline::placeholder {
+  color: var(--text-muted);
+}
+
+.inline:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-ring),
+    0 0 0 4px color-mix(in srgb, var(--focus-ring) 60%, transparent);
+}
+
+.inline[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px var(--status-error);
+}
+
+.inline:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* Inline, the buttons line up with the text's centre. */
+.form:has(.inline) {
+  align-items: center;
+}

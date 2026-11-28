@@ -4,6 +4,8 @@ import { DateTimeSchema } from "@schemas/common.schema";
 // Mirrors RunResponse in services/backend/.../schemas/run_schema.py.
 export const RunResponseSchema = z.object({
   run_id: z.string(),
+  // User-chosen display name, unique ignoring case; null if unnamed.
+  name: z.string().nullable(),
   start_time: DateTimeSchema.nullable(),
   end_time: DateTimeSchema.nullable(),
   created_at: DateTimeSchema,
@@ -24,6 +26,9 @@ export const RunLapSummaryResponseSchema = z.object({
 });
 
 export type RunLapSummaryResponse = z.infer<typeof RunLapSummaryResponseSchema>;
+
+// Mirrors RUN_NAME_MAX_LENGTH in services/backend/.../schemas/run_schema.py.
+export const RUN_NAME_MAX_LENGTH = 100;
 
 export type RunListFilters = {
   // Only runs with a pipeline job that succeeded with no error.

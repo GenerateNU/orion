@@ -1,13 +1,18 @@
+import { useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
+import { Pencil } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
 import PageHeader from "@components/layout/PageHeader";
+import RunNameEditor from "@components/runs/RunNameEditor";
 import StatusBadge from "@components/runs/StatusBadge";
 import { ButtonLink } from "@components/ui/Button";
+import IconButton from "@components/ui/IconButton";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
+import { runName } from "@utils/calendar";
 import { formatDate, formatDuration } from "@utils/format";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
@@ -33,6 +38,7 @@ export default function DashboardView() {
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
+  const [isRenaming, setIsRenaming] = useState(false);
 
   const breadcrumb = (
     <Breadcrumb>
@@ -70,8 +76,24 @@ function RunDashboard() {
       {breadcrumb}
       <PageHeader
         variant="entity"
-        title={run.run_id}
+        title={runName({ runId: run.run_id, name: run.name })}
         badge={<StatusBadge status="loaded" />}
+        titleAction={
+          <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
+            <Pencil aria-hidden="true" />
+          </IconButton>
+        }
+        onTitleDoubleClick={() => setIsRenaming(true)}
+        titleEditor={
+          isRenaming ? (
+            <RunNameEditor
+              runId={run.run_id}
+              name={run.name}
+              variant="inline"
+              onDone={() => setIsRenaming(false)}
+            />
+          ) : undefined
+        }
         description={`${formatDate(run.run_time ?? run.start_time)} · ${formatDuration(run.duration_s)}`}
         actions={
           <ButtonLink variant="secondary" to="/runs">

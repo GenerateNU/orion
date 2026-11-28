@@ -70,6 +70,8 @@ export default function DayRunsPanel({
 
       {selected && (
         <SelectedRunDetails
+          // Remount per run so a half-finished rename doesn't carry over.
+          key={selected.runId}
           row={selected}
           isPending={selected.runId === pendingRunId}
           onQueue={onQueue}
