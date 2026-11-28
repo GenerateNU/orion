@@ -9,6 +9,18 @@
   gap: var(--space-4);
 }
 
+/* The lap strip above the track map; the map takes the rest of the height. */
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.track {
+  flex: 1;
+}
+
 .panel {
   display: flex;
   flex-direction: column;

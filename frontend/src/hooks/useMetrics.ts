@@ -5,9 +5,8 @@ import { runDataKeys } from "@api/queryKeys";
 import type { DataQueryOptions } from "@api/queryOptions";
 import { apiUrls } from "@utils/urls";
 
-// Hook for the metrics stage's output (OrionDB `metrics`) for one run.
-// PLANNED: there is no metrics step or backend route yet, so this fails with
-// "... isn't available on the backend yet" until there is.
+// Hook for a run's laps (OrionDB `laps`, GET /runs/{id}/laps): the lap step's
+// output, the only per-lap data the backend serves so far.
 export const useMetrics = <TData = MetricsResponse>(
   runId: string | undefined,
   options: DataQueryOptions<MetricsResponse, TData> = {},
@@ -20,7 +19,7 @@ export const useMetrics = <TData = MetricsResponse>(
         throw new Error("Run ID is required");
       }
 
-      const { data } = await axios.get(apiUrls.metrics(runId));
+      const { data } = await axios.get(apiUrls.laps(runId));
 
       const result = MetricsResponseSchema.safeParse(data);
       if (!result.success) {

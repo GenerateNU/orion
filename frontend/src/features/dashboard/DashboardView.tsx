@@ -13,6 +13,7 @@ import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProv
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
+import LapStrip from "@features/dashboard/panels/LapStrip";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
@@ -29,7 +30,7 @@ export default function DashboardView() {
   );
 }
 
-// The run dashboard: the track map beside the sensor charts. Each panel reads shared state through
+// The run dashboard: the lap strip and track map beside the sensor charts. Each panel reads shared state through
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
@@ -81,15 +82,20 @@ function RunDashboard() {
       />
 
       <div className={styles.layout}>
-        <section className={styles.panel} aria-labelledby="track-map-heading">
-          <div className={styles.panelHeader}>
-            <h2 id="track-map-heading" className={styles.panelHeading}>
-              Track position
-            </h2>
-            <GpsToggle />
-          </div>
-          <TrackMap />
-        </section>
+        <div className={styles.left}>
+          <section className={styles.panel}>
+            <LapStrip />
+          </section>
+          <section className={cx(styles.panel, styles.track)} aria-labelledby="track-map-heading">
+            <div className={styles.panelHeader}>
+              <h2 id="track-map-heading" className={styles.panelHeading}>
+                Track position
+              </h2>
+              <GpsToggle />
+            </div>
+            <TrackMap />
+          </section>
+        </div>
         <section className={cx(styles.panel, styles.right)} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>
             Sensors
