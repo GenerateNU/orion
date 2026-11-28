@@ -13,9 +13,10 @@ START = datetime(2026, 8, 15, 20, 0, tzinfo=UTC)
 
 def service_with(run, laps):
     service = RunService(MagicMock())
-    service.repository = SimpleNamespace(
-        get_run=AsyncMock(return_value=run), list_laps=AsyncMock(return_value=laps)
-    )
+    repository = MagicMock()
+    repository.get_run = AsyncMock(return_value=run)
+    repository.list_laps = AsyncMock(return_value=laps)
+    service.repository = repository
     return service
 
 
