@@ -17,6 +17,7 @@ from orion_backend.schemas.run_schema import (
     RunCreateRequest,
     RunLapsResponse,
     RunLapSummaryResponse,
+    RunRenameRequest,
     RunResponse,
     RunUpdateRequest,
 )
@@ -72,6 +73,14 @@ class RunService:
 
     async def get_run(self, run_id: str) -> RunResponse:
         run = await self.repository.get_run(run_id)
+        if run is None:
+            raise NotFoundError("Run", run_id)
+        return RunResponse.model_validate(run)
+
+    async def rename_run(self, run_id: str, body: RunRenameRequest) -> RunResponse:
+        """Set the run's display name; empty or `null` resets it to the default. Only
+        runs OrionDB knows about (queued at least once) can be renamed."""
+        run = await self.repository.rename_run(run_id, body.name or None)
         if run is None:
             raise NotFoundError("Run", run_id)
         return RunResponse.model_validate(run)

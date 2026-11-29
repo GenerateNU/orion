@@ -7,6 +7,7 @@ from orion_core.models.orion import Lap, Run
 from orion_core.queries.orion_queries import (
     delete_run,
     insert_run,
+    rename_run,
     select_laps,
     select_run,
     select_processed_run_ids,
@@ -62,6 +63,10 @@ class RunRepository:
     async def update_run(self, run_id: str, **values: datetime | None) -> Run | None:
         """None if the run doesn't exist."""
         return await self.db.scalar(update_run(run_id, **values))
+
+    async def rename_run(self, run_id: str, name: str | None) -> Run | None:
+        """None if the run doesn't exist."""
+        return await self.db.scalar(rename_run(run_id, name))
 
     async def delete_run(self, run_id: str) -> bool:
         """False if the run doesn't exist."""

@@ -18,3 +18,5 @@ class Run(Base):
     # Bounds of the run's readings, written by the clean step. NULL until it has run.
     start_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Display name set by a user. NULL shows the default ("Run" + the start of run_id).
+    name: Mapped[str | None] = mapped_column(String)

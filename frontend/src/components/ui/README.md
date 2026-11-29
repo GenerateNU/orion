@@ -21,7 +21,7 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `ButtonLink`                          | Button       | Same as Button, plus router link props (`to`, `params`, `disabled`).                                                                 |
 | `IconButton`                          | Icon Button  | `label` (required: accessible name and tooltip); `variant`: `ghost` \| `secondary`; `pressed` for toggles. Child: a lucide icon.     |
 | `Input`                               | Input        | `label`, `helper`, `error` (replaces helper, marks invalid), `icon`, `variant`: `text` \| `timestamp` (mono font).                   |
-| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`. No other props.           |
+| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`, `size` (`md` \| `sm`).    |
 | `Search`                              | Search       | `aria-label` (required), plus native input props (`placeholder`, `value`, `onChange`…).                                              |
 | `Checkbox`                            | Checkbox     | `label`, `indeterminate` (Figma "Mixed"), plus native checkbox props (`checked`, `onChange`…).                                       |
 | `Toggle`                              | Toggle       | `label`, plus native checkbox props; renders as a switch. Use it for every on/off switch.                                            |
@@ -62,8 +62,11 @@ The Runs calendar page (`views/RunsView`, Figma "Runs · Calendar") is built fro
 local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
 
 - `components/calendar/MonthCalendar` (Calendar): `month`, `runsByDay` (from `groupRunsByDay`),
-  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onToday`. Month header with
-  previous/next and Today, then a Monday-first grid of six weeks.
+  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onMonthSelect`, `onToday`. Month
+  header (a MonthPicker) with previous/next and Today, then a Monday-first grid of six weeks.
+- `components/calendar/MonthPicker` (–; Figma's "Date picker" is a placeholder): `month`,
+  `label`, `onMonthSelect`. The month heading as a button opening a popover: year ‹ ›, then its
+  twelve months.
 - `components/calendar/CalendarDay` (a Month grid cell): `day`, `runs`, `selected`, `isToday`,
   `lineCount`, `onSelect`. The date, then each run's start time with a status dot, as many as
   `lineCount` allows; when they don't all fit, the last line is "+N more".
@@ -74,11 +77,14 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   four), then the selected run's `SelectedRunDetails`.
 - `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, date-time with
   the full run id in an ⓘ tooltip, short run name, duration, StatusBadge. The whole row is a button.
-- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
+- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. RunName with
   Re-run (loaded runs), Duration / Laps / Best lap StatTiles (`useRunLapSummary`), then Open
   dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded.
+- `components/runs/RunName` (–): `row`, `headingId`. The run's name (Heading/H3) with a pencil
+  that turns it into an Input: only Enter saves (`PUT /runs/{run_id}/name`); Escape or clicking
+  away cancels. Empty resets to "Run 3adaad41". Only processed runs (`canOpen`) show the pencil.
 - `components/runs/RunSearch` (Search in the Runs top bar): `rows`, `onSelect`, `className`. Top 20
-  matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
+  matches by run name, id and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
 
 Not built as components: Session Timeline and the Track Map pieces (chart/map work).
 Page chrome lives in `components/layout`:

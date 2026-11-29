@@ -38,7 +38,7 @@ type BreadcrumbCurrentProps = {
 // The last crumb: the current page.
 export function BreadcrumbCurrent({ children, mono = false }: BreadcrumbCurrentProps) {
   return (
-    <span className={cx(mono && styles.mono)} aria-current="page">
+    <span className={cx(styles.current, mono && styles.mono)} aria-current="page">
       {children}
     </span>
   );

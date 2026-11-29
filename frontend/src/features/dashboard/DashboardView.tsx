@@ -1,14 +1,17 @@
 import { getRouteApi } from "@tanstack/react-router";
+import { Link } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
-import PageHeader from "@components/layout/PageHeader";
-import StatusBadge from "@components/runs/StatusBadge";
-import { ButtonLink } from "@components/ui/Button";
+import TopBar from "@components/layout/TopBar";
+import Button from "@components/ui/Button";
+import { showToast } from "@components/ui/toastStore";
+import type { RunResponse } from "@schemas/run.schema";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { formatDate, formatDuration } from "@utils/format";
+import { defaultRunName } from "@utils/calendar";
+import { formatDate } from "@utils/format";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
@@ -18,6 +21,26 @@ import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
+
+// The top bar's run label, Figma's "Aug 15, 2026 · 3adaad41": the date, then the
+// name a user gave the run on the Runs calendar, or the start of its id. Just
+// "Run 3adaad41" until the run loads.
+function runCrumb(runId: string, run: RunResponse | undefined): string {
+  if (!run) return defaultRunName(runId);
+  const name = run.name ?? runId.slice(0, 8);
+  const time = run.run_time ?? run.start_time;
+  return time ? `${formatDate(time)} · ${name}` : name;
+}
+
+// Copies the page's URL, which carries the dashboard's selection (?t=&laps=).
+async function shareLink() {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    showToast("success", "Link copied; anyone with access sees this exact view");
+  } catch {
+    showToast("error", "Couldn't copy the link");
+  }
+}
 
 // Route component for /runs/$runId/dashboard. Keyed by run id so another run
 // starts with a fresh interaction store.
@@ -35,11 +58,25 @@ export default function DashboardView() {
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
 
+  // Figma "Top Bar" (Context=Run): the page's only header. The h1 is for screen
+  // readers; the breadcrumb shows the same label.
   const breadcrumb = (
-    <Breadcrumb>
-      <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
-      <BreadcrumbCurrent mono>{runId}</BreadcrumbCurrent>
-    </Breadcrumb>
+    <>
+      <h1 className="sr-only">{runCrumb(runId, run)}</h1>
+      <TopBar
+        className={styles.topBar}
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => void shareLink()}>
+            <Link aria-hidden="true" /> Share
+          </Button>
+        }
+      >
+        <Breadcrumb>
+          <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
+          <BreadcrumbCurrent>{runCrumb(runId, run)}</BreadcrumbCurrent>
+        </Breadcrumb>
+      </TopBar>
+    </>
   );
 
   if (runIsLoading) {
@@ -56,7 +93,6 @@ function RunDashboard() {
     return (
       <>
         {breadcrumb}
-        <PageHeader title="Dashboard" />
         {notFound || !runError ? (
           <EmptyState message="This run hasn't been processed. Queue its pipeline from Runs." />
         ) : (
@@ -69,17 +105,6 @@ function RunDashboard() {
   return (
     <>
       {breadcrumb}
-      <PageHeader
-        variant="entity"
-        title={run.run_id}
-        badge={<StatusBadge status="loaded" />}
-        description={`${formatDate(run.run_time ?? run.start_time)} · ${formatDuration(run.duration_s)}`}
-        actions={
-          <ButtonLink variant="secondary" to="/runs">
-            <span aria-hidden="true">←</span> Back to runs
-          </ButtonLink>
-        }
-      />
 
       <div className={styles.layout}>
         <div className={styles.left}>
@@ -96,7 +121,7 @@ function RunDashboard() {
             <TrackMap />
           </section>
         </div>
-        <section className={cx(styles.panel, styles.right)} aria-labelledby="sensor-charts-heading">
+        <section className={styles.right} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>
             Sensors
           </h2>

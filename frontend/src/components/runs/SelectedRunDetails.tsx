@@ -1,5 +1,6 @@
 import { ArrowRight, RefreshCw } from "lucide-react";
 import RunActions from "@components/runs/RunActions";
+import RunName from "@components/runs/RunName";
 import Button, { ButtonLink } from "@components/ui/Button";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
@@ -15,7 +16,7 @@ type SelectedRunDetailsProps = {
   onQueue: (runId: string) => void;
 };
 
-// Figma "Selected run": the run's name (with Re-run once it's loaded), its headline
+// Figma "Selected run": the run's name (renamable; with Re-run once it's loaded), its headline
 // numbers, then its main action: Open dashboard when loaded, otherwise RunActions'
 // Queue/Retry pipeline, progress bar or queue position.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
@@ -34,9 +35,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
-        <h3 id="selected-run-heading" className={styles.heading} title={row.runId}>
-          {runName(row)}
-        </h3>
+        <RunName row={row} headingId="selected-run-heading" />
         {row.status === "loaded" && (
           <Button
             variant="secondary"

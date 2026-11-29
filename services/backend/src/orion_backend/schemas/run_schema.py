@@ -1,6 +1,13 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+)
 
 
 class RunResponse(BaseModel):
@@ -11,6 +18,14 @@ class RunResponse(BaseModel):
     run_id: str = Field(
         description="Penelope run id. Used as `{run_id}` in every per-run route.",
         examples=["run-123"],
+    )
+    name: str | None = Field(
+        default=None,
+        description=(
+            "Display name set with `PUT /runs/{run_id}/name`. `null` means the default, "
+            '"Run" and the first 8 characters of `run_id`.'
+        ),
+        examples=["Skidpad tuning"],
     )
     start_time: datetime | None = Field(
         description=(
@@ -52,6 +67,20 @@ class RunResponse(BaseModel):
         if self.start_time is None or self.end_time is None:
             return None
         return (self.end_time - self.start_time).total_seconds()
+
+
+class RunRenameRequest(BaseModel):
+    """Body of `PUT /runs/{run_id}/name`."""
+
+    name: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None
+    ) = Field(
+        description=(
+            "New display name, trimmed, at most 80 characters. `null` or an empty "
+            "string resets it to the default."
+        ),
+        examples=["Skidpad tuning"],
+    )
 
 
 class RunLapSummaryResponse(BaseModel):

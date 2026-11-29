@@ -5,6 +5,7 @@ import IconButton from "@components/ui/IconButton";
 import { formatMonthHeading, monthGrid, type DayKey, type MonthKey } from "@utils/calendar";
 import type { RunRow } from "@utils/runRows";
 import CalendarDay from "./CalendarDay";
+import MonthPicker from "./MonthPicker";
 import styles from "./MonthCalendar.module.css";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -43,10 +44,13 @@ type MonthCalendarProps = {
   today: DayKey;
   onSelectDay: (day: DayKey) => void;
   onMonthChange: (delta: number) => void;
+  // A month chosen in the heading's MonthPicker.
+  onMonthSelect: (month: MonthKey) => void;
   onToday: () => void;
 };
 
-// Figma "Calendar": a month header with previous/next and Today, then a
+// Figma "Calendar": a month header (the month opens a MonthPicker) with
+// previous/next and Today, then a
 // Monday-first grid of six weeks. Presentational: the view owns the state.
 export default function MonthCalendar({
   month,
@@ -55,6 +59,7 @@ export default function MonthCalendar({
   today,
   onSelectDay,
   onMonthChange,
+  onMonthSelect,
   onToday,
 }: MonthCalendarProps) {
   const weeks = useMemo(() => monthGrid(month), [month]);
@@ -65,7 +70,7 @@ export default function MonthCalendar({
     <section className={styles.calendar} aria-labelledby="calendar-heading">
       <div className={styles.header}>
         <h2 id="calendar-heading" className={styles.heading} aria-live="polite">
-          {heading}
+          <MonthPicker month={month} label={heading} onMonthSelect={onMonthSelect} />
         </h2>
         <IconButton variant="secondary" label="Previous month" onClick={() => onMonthChange(-1)}>
           <ChevronLeft />

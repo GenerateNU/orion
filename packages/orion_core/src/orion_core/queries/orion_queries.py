@@ -149,6 +149,12 @@ def update_run(run_id: str, **values: datetime | None) -> ReturningUpdate[Run]:
     return update(Run).where(Run.run_id == run_id).values(**values).returning(Run)
 
 
+def rename_run(run_id: str, name: str | None) -> ReturningUpdate[Run]:
+    """Set a run's display name (`None` clears it), returning the run. Returns no row
+    if it doesn't exist."""
+    return update(Run).where(Run.run_id == run_id).values(name=name).returning(Run)
+
+
 def delete_run(run_id: str) -> ReturningDelete[str]:
     """Delete a run, returning its id. Returns no row if it doesn't exist."""
     return delete(Run).where(Run.run_id == run_id).returning(Run.run_id)
