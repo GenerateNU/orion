@@ -1,7 +1,7 @@
 """add graph_tabs table
 
 Revision ID: 6e4a1c9d3b72
-Revises: b5e2d8c4f1a9
+Revises: a0b83adc3141
 Create Date: 2026-11-20 00:00:00.000000+00:00
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "6e4a1c9d3b72"
-down_revision: str | None = "b5e2d8c4f1a9"
+down_revision: str | None = "a0b83adc3141"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
