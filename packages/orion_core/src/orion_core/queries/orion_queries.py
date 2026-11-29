@@ -13,6 +13,8 @@ from orion_core.models.orion import (
     CleanedData,
     EstimatedCarState,
     GraphTab,
+    Lap,
+    LapProgress,
     PipelineRun,
     PipelineStatus,
     Run,
@@ -69,6 +71,22 @@ def select_estimated_positions_between(
     )
 
 
+def select_lap_percents(
+    run_id: str, lap_ids: Iterable[int], start_percent: float, end_percent: float
+) -> Select[int, datetime, float]:
+    """Every estimated position in the given laps of one run with `lap_percent` in
+    [start_percent, end_percent], ordered by lap, then time."""
+    return (
+        select(LapProgress.lap_id, LapProgress.time, LapProgress.lap_percent)
+        .where(
+            LapProgress.run_id == run_id,
+            LapProgress.lap_id.in_(lap_ids),
+            LapProgress.lap_percent.between(start_percent, end_percent),
+        )
+        .order_by(LapProgress.lap_id, LapProgress.time)
+    )
+
+
 def select_runs() -> Select[Run]:
     """Every run, newest drive first."""
     return select(Run).order_by(Run.start_time.desc(), Run.run_id)
@@ -120,6 +138,11 @@ def select_active_pipeline_run(run_id: str) -> Select[PipelineRun]:
 def select_run(run_id: str) -> Select[Run]:
     """One run by id."""
     return select(Run).where(Run.run_id == run_id)
+
+
+def select_laps(run_id: str) -> Select[Lap]:
+    """One run's detected laps, in lap order."""
+    return select(Lap).where(Lap.run_id == run_id).order_by(Lap.lap_id)
 
 
 def select_run_has_pipeline_runs(run_id: str) -> Select[bool]:
