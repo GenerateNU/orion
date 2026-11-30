@@ -11,7 +11,9 @@ class StateService:
     def __init__(self, orion_db: AsyncSession):
         self.repository = StateRepository(orion_db)
 
-    async def get_state_data(self, run_id: str, start: datetime, end: datetime) -> StateDataResponse:
+    async def get_state_data(
+        self, run_id: str, start: datetime, end: datetime
+    ) -> StateDataResponse:
         """Every estimated position in `[start, end]`, ascending by time.
 
         An unknown run or an empty range comes back with empty lists.

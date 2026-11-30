@@ -1,7 +1,8 @@
 """Conventions that keep /docs self-documenting."""
 
-from fastapi.routing import APIRoute
 from typing import Any
+
+from fastapi.routing import APIRoute
 
 from orion_backend.schemas.error_schema import ErrorResponse
 

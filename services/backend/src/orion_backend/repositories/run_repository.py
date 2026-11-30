@@ -7,9 +7,9 @@ from orion_core.models.orion import Run
 from orion_core.queries.orion_queries import (
     delete_run,
     insert_run,
-    select_run,
     select_processed_run_ids,
     select_processed_runs,
+    select_run,
     select_run_has_pipeline_runs,
     select_runs,
     update_run,

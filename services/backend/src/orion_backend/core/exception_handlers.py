@@ -24,9 +24,11 @@ async def not_found_handler(request: Request, exc: Exception) -> JSONResponse:
 
 async def domain_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)
-    return JSONResponse(status_code=400, content=ErrorResponse(detail=str(exc)).model_dump())
-  
-  
+    return JSONResponse(
+        status_code=400, content=ErrorResponse(detail=str(exc)).model_dump()
+    )
+
+
 def _status_handler(
     status_code: int,
 ) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:

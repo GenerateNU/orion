@@ -1,6 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -69,7 +70,7 @@ def get_data(monkeypatch, offset_s=OFFSET.total_seconds(), cleaned=None, **kwarg
         {"raw_tag": GPS, "time": START, "values": [1.0, 2.0]},
         {"raw_tag": OTHER, "time": START, "values": [80.0]},
     ]
-    calls = {"penelope": [], "cleaned": [], "is_cleaned": 0}
+    calls: dict[str, Any] = {"penelope": [], "cleaned": [], "is_cleaned": 0}
 
     async def list_readings(run_id, names, *args):
         calls["penelope"].append((run_id, names, *args))

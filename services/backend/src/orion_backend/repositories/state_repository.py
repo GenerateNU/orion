@@ -16,4 +16,8 @@ class StateRepository:
     async def list_positions(
         self, run_id: str, start: datetime, end: datetime
     ) -> Sequence[Row[datetime, float, float]]:
-        return (await self.db.execute(select_estimated_positions_between(run_id, start, end))).all()
+        return (
+            await self.db.execute(
+                select_estimated_positions_between(run_id, start, end)
+            )
+        ).all()
