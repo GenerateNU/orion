@@ -5,13 +5,23 @@
   padding-top: var(--space-2);
 }
 
-/* The run's name (RunName), its pipeline action on the right. */
+/* The run's name, its pipeline action on the right. */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   min-height: 36px;
+}
+
+/* Heading/H3 */
+.heading {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-heading-h3);
+  color: var(--text-primary);
 }
 
 /* Three compact tiles (StatTile size="sm") sharing one row equally. */

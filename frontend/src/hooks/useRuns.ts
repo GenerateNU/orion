@@ -4,7 +4,6 @@ import {
   RunResponseSchema,
   type RunLapSummaryResponse,
   type RunListFilters,
-  type RunRenameRequest,
   type RunResponse,
 } from "@schemas/run.schema";
 import axios from "@api/client";
@@ -104,7 +103,7 @@ export const useRunLapSummary = <TData = RunLapSummaryResponse>(
   };
 };
 
-// Hook for run mutations. Runs are created by the pipeline, so only rename and delete exist.
+// Hook for run mutations. Runs are created by the pipeline, so only delete exists.
 export const useRunMutations = () => {
   const queryClient = useQueryClient();
 
@@ -120,27 +119,7 @@ export const useRunMutations = () => {
     },
   });
 
-  // Resolves once the run lists have refetched, so the new name is already showing.
-  const renameMutation = useMutation({
-    mutationFn: async ({ runId, name }: { runId: string } & RunRenameRequest) => {
-      const { data } = await axios.put(apiUrls.runName(runId), { name });
-
-      const result = RunResponseSchema.safeParse(data);
-      if (!result.success) {
-        throw new Error(`Data validation failed: ${result.error.message}`);
-      }
-      return result.data;
-    },
-    onSuccess: (run) => {
-      queryClient.setQueryData(runKeys.detail(run.run_id), run);
-      return queryClient.invalidateQueries({ queryKey: runKeys.lists() });
-    },
-  });
-
   return {
-    renameRun: renameMutation.mutateAsync,
-    isRenamingRun: renameMutation.isPending,
-    renameRunError: renameMutation.error,
     deleteRun: deleteMutation.mutateAsync,
     isDeletingRun: deleteMutation.isPending,
     deleteRunError: deleteMutation.error,

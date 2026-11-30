@@ -4,8 +4,6 @@ import { DateTimeSchema } from "@schemas/common.schema";
 // Mirrors RunResponse in services/backend/.../schemas/run_schema.py.
 export const RunResponseSchema = z.object({
   run_id: z.string(),
-  // Set by a user (PUT /runs/{run_id}/name); null shows the default "Run 3adaad41".
-  name: z.string().nullable(),
   start_time: DateTimeSchema.nullable(),
   end_time: DateTimeSchema.nullable(),
   created_at: DateTimeSchema,
@@ -26,13 +24,6 @@ export const RunLapSummaryResponseSchema = z.object({
 });
 
 export type RunLapSummaryResponse = z.infer<typeof RunLapSummaryResponseSchema>;
-
-// Body of PUT /runs/{run_id}/name (RunRenameRequest): null or "" resets the name.
-export const RUN_NAME_MAX_LENGTH = 80;
-
-export type RunRenameRequest = {
-  name: string | null;
-};
 
 export type RunListFilters = {
   // Only runs with a pipeline job that succeeded with no error.

@@ -135,9 +135,5 @@ export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey
 export const formatMonthHeading = (month: MonthKey) =>
   monthHeadingFormat.format(parseMonthKey(month));
 
-// A run's default name, "Run 3adaad41": the start of its Penelope run.id.
-export const defaultRunName = (runId: string) => `Run ${runId.slice(0, 8)}`;
-
-// The name a user gave the run, or its default.
-export const runName = (row: Pick<RunRow, "runId" | "name">) =>
-  row.name ?? defaultRunName(row.runId);
+// A run's short name, "Run 3adaad41": the start of its Penelope run.id.
+export const runName = (row: RunRow) => `Run ${row.runId.slice(0, 8)}`;

@@ -10,7 +10,6 @@ import { showToast } from "@components/ui/toastStore";
 import type { RunResponse } from "@schemas/run.schema";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { defaultRunName } from "@utils/calendar";
 import { formatDate } from "@utils/format";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
@@ -23,11 +22,10 @@ import SensorChartsPanel from "@components/charts/SensorChartPanel";
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
 
 // The top bar's run label, Figma's "Aug 15, 2026 · 3adaad41": the date, then the
-// name a user gave the run on the Runs calendar, or the start of its id. Just
-// "Run 3adaad41" until the run loads.
+// start of the run id. Just "Run 3adaad41" until the run loads.
 function runCrumb(runId: string, run: RunResponse | undefined): string {
-  if (!run) return defaultRunName(runId);
-  const name = run.name ?? runId.slice(0, 8);
+  const name = runId.slice(0, 8);
+  if (!run) return `Run ${name}`;
   const time = run.run_time ?? run.start_time;
   return time ? `${formatDate(time)} · ${name}` : name;
 }

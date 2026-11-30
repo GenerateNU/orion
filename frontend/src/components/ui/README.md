@@ -77,14 +77,11 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   four), then the selected run's `SelectedRunDetails`.
 - `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, date-time with
   the full run id in an ⓘ tooltip, short run name, duration, StatusBadge. The whole row is a button.
-- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. RunName with
+- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
   Re-run (loaded runs), Duration / Laps / Best lap StatTiles (`useRunLapSummary`), then Open
   dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded.
-- `components/runs/RunName` (–): `row`, `headingId`. The run's name (Heading/H3) with a pencil
-  that turns it into an Input: only Enter saves (`PUT /runs/{run_id}/name`); Escape or clicking
-  away cancels. Empty resets to "Run 3adaad41". Only processed runs (`canOpen`) show the pencil.
 - `components/runs/RunSearch` (Search in the Runs top bar): `rows`, `onSelect`, `className`. Top 20
-  matches by run name, id and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
+  matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
 
 Not built as components: Session Timeline and the Track Map pieces (chart/map work).
 Page chrome lives in `components/layout`:
