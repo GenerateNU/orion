@@ -25,12 +25,27 @@ export function lapsToWindow(laps: readonly Lap[], lapIds: readonly number[]): T
   ];
 }
 
-// Chart colors for picked laps, in lap order: gold, blue, teal, purple, orange, pink.
-// Skips series 2 (brand red, the track window) and 3 (too close to the background).
+// Chart colors for picked laps: gold, blue, teal, purple, orange, pink. Skips
+// series 2 (brand red, the track window) and 3 (too close to the background).
 const LAP_SERIES: readonly Series[] = [1, 4, 5, 6, 7, 8];
 
-export const lapSeries = (selected: readonly number[], lapId: number): Series =>
-  LAP_SERIES[Math.max(0, selected.indexOf(lapId)) % LAP_SERIES.length];
+// A lap's color comes from its own number (L1 gold, L2 blue… L7 gold again), so it
+// keeps its color as other laps are picked or dropped. Only when two picked laps
+// share a color (L1 and L7) does the higher one take the next free color.
+export function lapSeries(selected: readonly number[], lapId: number): Series {
+  const taken = new Set<number>();
+  for (const id of [...selected].sort((a, b) => a - b)) {
+    const preferred = (((id - 1) % LAP_SERIES.length) + LAP_SERIES.length) % LAP_SERIES.length;
+    let slot = preferred;
+    for (let i = 0; i < LAP_SERIES.length && taken.has(slot); i++) {
+      slot = (preferred + i + 1) % LAP_SERIES.length;
+    }
+    if (id === lapId) return LAP_SERIES[slot];
+    taken.add(slot);
+  }
+  // Not picked: its own color.
+  return LAP_SERIES[(((lapId - 1) % LAP_SERIES.length) + LAP_SERIES.length) % LAP_SERIES.length];
+}
 
 // The lap the arrows move: the last one clicked while it's still picked, else the
 // highest picked lap. Null when no lap is picked (the whole run).

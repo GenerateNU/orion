@@ -113,7 +113,7 @@ export default function LapStrip() {
       ? `Lap ${lap.id} · ${formatLapTime(lapSeconds(lap))}${lap.id === best.id ? " · best lap" : ""}`
       : `Lap ${selected[0]}`;
   } else {
-    summary = `${selected.length} laps · ‹ › move L${active}`;
+    summary = `${selected.length} laps · use arrows to move L${active}`;
   }
 
   return (
