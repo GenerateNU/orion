@@ -281,3 +281,8 @@ def lagged_raw_tags() -> frozenset[str]:
 
 def lagged_sensors() -> frozenset[str]:
     return frozenset(e["sensor"] for e in SENSOR_CATALOG if e.get("gps_lagged"))
+
+
+def lagged_sensor_by_raw_tag() -> dict[str, str]:
+    """Raw tag -> generic sensor, for the GPS-lagged entries only."""
+    return {e["raw_tag"]: e["sensor"] for e in SENSOR_CATALOG if e.get("gps_lagged")}

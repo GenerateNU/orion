@@ -1,4 +1,5 @@
-"""Raw sensor data straight from Penelope (read-only), for debugging what the car sent."""
+"""Sensor data from Penelope (read-only). GPS sensors of cleaned runs come from
+OrionDB `cleaned_data`, so their times carry the clean step's lag correction."""
 
 from datetime import datetime
 from typing import Annotated
@@ -6,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from orion_backend.core.database import get_penelope_db
+from orion_backend.core.database import get_orion_db, get_penelope_db
 from orion_backend.core.openapi import error_responses
 from orion_backend.schemas.sensor_schema import SensorDataResponse, SensorResponse
 from orion_backend.services.sensor_service import SensorService
@@ -14,8 +15,11 @@ from orion_backend.services.sensor_service import SensorService
 router = APIRouter(tags=["sensors"])
 
 
-def get_sensor_service(db: AsyncSession = Depends(get_penelope_db)) -> SensorService:
-    return SensorService(db)
+def get_sensor_service(
+    penelope_db: AsyncSession = Depends(get_penelope_db),
+    orion_db: AsyncSession = Depends(get_orion_db),
+) -> SensorService:
+    return SensorService(penelope_db, orion_db)
 
 
 @router.get(
@@ -50,8 +54,10 @@ async def get_sensor_data(
     end: Annotated[datetime, Query(description="Inclusive.")],
     service: SensorService = Depends(get_sensor_service),
 ) -> SensorDataResponse:
-    """Every reading of the requested sensors between `start` and `end`, as stored in
-    Penelope, with no downsampling.
+    """Every reading of the requested sensors between `start` and `end`, with no
+    downsampling. Lagged GPS sensors are time-corrected: from `cleaned_data` once the
+    run is cleaned, else by `GPS_TIME_OFFSET_S`. Everything else is as stored in
+    Penelope.
 
     The time bounds are required so a request can't pull a whole run. A sensor with no
     rows in the range (or an unknown run) comes back as an empty series.

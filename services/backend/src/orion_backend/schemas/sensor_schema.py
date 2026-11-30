@@ -1,4 +1,4 @@
-"""Raw sensor data, read straight from Penelope so it matches what the car sent."""
+"""Sensor data from Penelope; lagged GPS sensors of cleaned runs come from `cleaned_data`."""
 
 from datetime import datetime
 
@@ -28,8 +28,10 @@ class SensorSeries(BaseModel):
 
     time: list[datetime] = Field(
         description=(
-            "Reading timestamps (UTC), ascending. Lagged sensors (e.g. `TPU/GPS/*`) "
-            "are shifted by `GPS_TIME_OFFSET_S`; all others are as stored in Penelope."
+            "Reading timestamps (UTC), ascending. Lagged GPS sensors (e.g. "
+            "`TPU/GPS/Location`) have corrected times: the clean step's tracked lag "
+            "once the run is cleaned, else `GPS_TIME_OFFSET_S`. All others are as "
+            "stored in Penelope."
         ),
         examples=[["2026-10-01T14:02:11.000Z", "2026-10-01T14:02:12.000Z"]],
     )
