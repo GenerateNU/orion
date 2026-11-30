@@ -160,7 +160,7 @@ SENSOR_CATALOG: list[CatalogEntry] = [
         "raw_tag": "TPU/GPS/PPS",
         "sensor": "gps_pps",
         "unit": "NTP precison",
-        "gps_lagged": True,
+        # Not lagged: PPS is a hardware pulse stamped on arrival, unlike the fix data.
     },
     {
         "raw_tag": "VCU/CarState/functional_state",

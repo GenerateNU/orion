@@ -21,9 +21,9 @@ START = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
 END = START + timedelta(minutes=1)
 
 
-def test_catalog_flags_every_tpu_gps_sensor():
+def test_catalog_flags_gps_fix_sensors_but_not_pps():
     assert lagged_raw_tags() == {
-        f"TPU/GPS/{name}" for name in ("Altitude", "GroundSpeed", "Location", "Mode", "PPS")
+        f"TPU/GPS/{name}" for name in ("Altitude", "GroundSpeed", "Location", "Mode")
     }
 
 
