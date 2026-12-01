@@ -97,6 +97,7 @@ proxies `/api/*` to the backend instead.
 | `estimated_car_state` | Output of state estimation: `run_id, time, lattitude, longitude`      |
 | `laps`                | Output of the lap step: `run_id, lap_id, start_time, end_time`        |
 | `lap_progress`        | Output of the lap progress step: `run_id, time, lap_id, lap_percent`  |
+| `graph_tabs`          | One row (`id` 1): the dashboard's graph tabs as JSONB, shared by everyone |
 
 Naming: **`run_id`** (a string) identifies a run everywhere. **`raw_tag`** is Penelope's
 name for a sensor, and **`sensor`** is our cleaned name for it.
@@ -145,6 +146,7 @@ Penelope return 503, and the run list just omits Penelope's run times.
 | `GET /runs/{run_id}/sensors/data`   | Penelope      |
 | `GET /runs/{run_id}/laps/sensors/data` | Penelope, windowed by lap percent, each reading tagged with its `lap_percent` from OrionDB `lap_progress` |
 | `GET /runs/{run_id}/state`          | OrionDB `estimated_car_state` |
+| `GET/PUT /graph-tabs`               | OrionDB `graph_tabs`; `PUT` replaces the whole list |
 | `POST/GET /pipeline/runs`, `GET /pipeline/runs/{id}` | forwarded to the pipeline API |
 
 The backend **never runs pipeline code**. It reaches the pipeline over HTTP (`PIPELINE_API_URL`).
