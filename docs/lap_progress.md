@@ -16,7 +16,8 @@ lap_progress_step   1. pick the laps the ideal lap can come from
    │                2. pick the ideal lap from them
    │                3. measure every point along the ideal lap
    ▼
-lap_progress        run_id, time, lap_id, lap_percent (0-100, never NULL)
+lap_progress        run_id, time, lap_id, lap_percent (0-100, never NULL),
+                    for every position of every run
    │
 backend             GET /runs/{id}/laps/sensors/data?lap_ids=3&lap_ids=5
                     gives every sensor reading its lap_percent
@@ -35,8 +36,12 @@ The ideal lap is picked from every lap except:
 | The last lap | It stops wherever the run stops. |
 | A lap longer than 1.5 × the median lap | Two laps merged by a missed crossing. It would win the medoid (it covers the track twice) and double the ideal lap's length. |
 
-A run with 1 or 2 laps has no lap left, so it gets no `lap_progress` rows: there's
-no complete loop from the line back to the line to measure along.
+A run with 1 or 2 laps has no lap left, so its ideal lap is instead the lap that
+**drove furthest**, used as driven: not closed into a loop and not smoothed (see
+section 2). That lap is measured along itself, so it reads 0% to 100%. With 2 laps,
+the other lap is measured along it and usually doesn't. Steps faster than 40 m/s
+(`MAX_SPEED_MPS`) are GPS jumps and don't count as driving. A car that never drove
+more than a few meters has no lap to measure along, so every point reads 0%.
 
 ## 2. Pick the ideal lap
 
@@ -109,7 +114,9 @@ handful of runs.
 
 ## Limitations
 
-- Runs with fewer than 3 laps get no percentages.
+- In a run with 2 laps, the other lap is measured along the one that drove
+  furthest, which may include the pits or stop partway round, so it usually
+  doesn't read 0-100%.
 - Pit, pre-lap and stopped points still get a percentage (from the nearest track
   position), so they look odd in % charts.
 - Backend readings after a data gap take the nearest position's percentage, however
