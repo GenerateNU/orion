@@ -21,6 +21,7 @@ class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # No cascade: a run with jobs can't be deleted (see RunService.delete_run).
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.run_id"))
     # The step this job starts from (e.g. "state_step"); it and every later step
     # run. None runs the whole pipeline.
