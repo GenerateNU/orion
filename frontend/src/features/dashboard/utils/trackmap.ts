@@ -62,6 +62,16 @@ const MIN_MOVE_M = 1;
 const hasFix = (lat: number, lon: number) =>
   Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
 
+/** A [lat, lon] in the track's SVG units; null without a fix. */
+export function projectPoint(track: Track, lat: number, lon: number): Point | null {
+  if (!hasFix(lat, lon)) return null;
+  return { x: projectX(track.projection, lon), y: projectY(track.projection, lat) };
+}
+
+/** A distance on the ground, in meters, in the track's SVG units. */
+export const metersToUnits = (track: Track, meters: number) =>
+  (meters / M_PER_DEG) * track.projection.scale;
+
 const projectX = (p: Projection, lon: number) => PAD + (lon - p.minLon) * p.lonScale * p.scale;
 // SVG y grows downward: subtract from maxLat so north is up.
 const projectY = (p: Projection, lat: number) => PAD + (p.maxLat - lat) * p.scale;
@@ -210,10 +220,17 @@ export function trackPath(track: Track): string {
 export function readingsDots(
   track: Track,
   values: readonly (readonly (number | null)[])[],
+  // Only readings in these windows, given the readings' times (epoch ms).
+  only?: { time: Float64Array; windows: readonly (readonly [RunTime, RunTime])[] },
 ): string {
   const p = track.projection;
   let d = "";
-  for (const reading of values) {
+  for (let i = 0; i < values.length; i++) {
+    if (only) {
+      const at = only.time[i] - track.startMs;
+      if (!only.windows.some(([from, to]) => at >= from && at <= to)) continue;
+    }
+    const reading = values[i];
     const lat = reading?.[0] ?? NaN;
     const lon = reading?.[1] ?? NaN;
     if (!hasFix(lat, lon)) continue;

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useStore } from "zustand";
-import type { MetricsResponse } from "@schemas/metrics.schema";
+import type { LapResponse } from "@schemas/lap.schema";
 import type { RunResponse } from "@schemas/run.schema";
 import { runDataKeys, runKeys } from "@api/queryKeys";
 import { useRun } from "@hooks/useRuns";
+import { useRunLaps } from "@hooks/useRunLaps";
 import { useDashboardStoreApi } from "@features/dashboard/state/dashboardStore";
-import { lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
-import type { DashboardSearch } from "@features/dashboard/utils/search";
+import type { DashboardSearch, PercentWindow } from "@features/dashboard/utils/search";
 import {
   clampWindow,
   runTimeline,
@@ -20,11 +20,16 @@ import {
 // these hooks, so a field can move between the URL and the store without
 // touching any panel:
 //   URL search params  laps, committed window  (durable, shareable, back/forward)
-//   dashboardStore     hover, draft window     (transient, up to once a frame)
+//   dashboardStore     hover, draft window, active lap  (transient)
+// Every lap is picked by default. With laps picked the window is a percent of the
+// lap (?p=); with none picked (?laps=none) it's a time window (?t=)
+// (utils/search.ts).
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
 
 const NO_LAPS: readonly number[] = [];
+
+const toLapIds = (laps: LapResponse[]): number[] => laps.map((lap) => lap.lap_id);
 
 // The opened run and its timeline (the reference for every RunTime).
 export const useDashboardRun = () => {
@@ -34,10 +39,35 @@ export const useDashboardRun = () => {
   return { runId, run, timeline, runIsLoading, runError };
 };
 
-export const useSelectedLaps = (): readonly number[] =>
-  dashboardRoute.useSearch({ select: (search) => search.laps ?? NO_LAPS });
+// The picked laps, ascending. With no ?laps= that's every lap of the run (empty
+// until the laps load, or if the run has none); ?laps=none picks none.
+export const useSelectedLaps = (): readonly number[] => {
+  const { runId } = dashboardRoute.useParams();
+  const laps = dashboardRoute.useSearch({ select: (search) => search.laps });
+  const { runLaps: allLapIds } = useRunLaps(runId, { select: toLapIds });
+  if (laps === "none") return NO_LAPS;
+  return laps ?? allLapIds ?? NO_LAPS;
+};
 
-// The window set by commitWindow / selectLaps; null is the whole run. The data
+// The percent window set by commitPercentWindow while laps are picked; null is
+// the whole lap. Null too, and unused, while no lap is picked.
+export const usePercentWindow = (): PercentWindow | null => {
+  const lapMode = useSelectedLaps().length > 0;
+  const p = dashboardRoute.useSearch({ select: (search) => search.p ?? null });
+  return lapMode ? p : null;
+};
+
+// The picked lap the lap stepper moves: the last one picked, else the highest
+// picked. Null when no lap is picked.
+export const useActiveLap = (): number | null => {
+  const laps = useSelectedLaps();
+  const active = useStore(useDashboardStoreApi(), (state) => state.activeLap);
+  if (laps.length === 0) return null;
+  return active !== null && laps.includes(active) ? active : laps[laps.length - 1];
+};
+
+// The time window set by commitWindow; null is the whole run. Unused while laps
+// are picked. The data
 // hooks fetch it themselves (data/useDashboardData.ts, scope "detail").
 export const useCommittedWindow = (): TimeWindow | null =>
   dashboardRoute.useSearch({ select: (search) => search.t ?? null });
@@ -79,6 +109,23 @@ export const useHoverTimeSubscription = (onChange: (time: RunTime | null) => voi
   );
 };
 
+// Like useHoverTimeSubscription, for the lap percent under the pointer in a %
+// chart (while laps are picked).
+export const useHoverPercentSubscription = (onChange: (percent: number | null) => void) => {
+  const store = useDashboardStoreApi();
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        if (state.hoverPercent !== previous.hoverPercent) onChangeRef.current(state.hoverPercent);
+      }),
+    [store],
+  );
+};
+
 // For the GPS switch itself. The map layer it controls uses
 // useShowGpsSubscription instead, so toggling never re-renders the map.
 export const useShowGps = (): boolean => useStore(useDashboardStoreApi(), (state) => state.showGps);
@@ -115,27 +162,45 @@ export const useDashboardActions = () => {
       return run ? runTimeline(run) : null;
     };
 
-    // The span of the laps; the current window when lap times aren't loaded.
-    const windowForLaps = (lapIds: readonly number[], current: TimeWindow | undefined) => {
-      if (lapIds.length === 0) return undefined;
-      const metrics = queryClient.getQueryData<MetricsResponse>(runDataKeys.metrics(runId));
-      const runTimes = timeline();
-      if (!metrics || !runTimes) return current;
-      return lapsToWindow(lapsFromMetrics(metrics, runTimes), lapIds) ?? current;
-    };
+    // Every lap id of the run, in lap order; empty until the laps are loaded.
+    const allLapIds = () =>
+      (queryClient.getQueryData<LapResponse[]>(runDataKeys.laps(runId)) ?? []).map(
+        (lap) => lap.lap_id,
+      );
 
-    // Lap changes add a history entry, so Back undoes them.
+    // The picked laps as ?laps= says (see useSelectedLaps).
+    const pickedLaps = (laps: DashboardSearch["laps"]): readonly number[] =>
+      laps === "none" ? NO_LAPS : (laps ?? allLapIds());
+
+    // Lap changes add a history entry, so Back undoes them. Picking laps switches
+    // to the percent window (the time window is dropped); picking none switches
+    // back to the whole run over time. Every lap picked is written as no ?laps=,
+    // the default.
     const setLaps = (update: (laps: readonly number[]) => readonly number[]) => {
       store.getState().setDraftWindow(null);
       navigate({
         search: (prev: DashboardSearch): DashboardSearch => {
-          const laps = [...new Set(update(prev.laps ?? NO_LAPS))].sort((a, b) => a - b);
+          const laps = [...new Set(update(pickedLaps(prev.laps)))].sort((a, b) => a - b);
+          const picked = laps.length > 0;
+          const all = allLapIds();
+          const isAll = laps.length === all.length && all.every((id) => laps.includes(id));
           return {
             ...prev,
-            laps: laps.length > 0 ? laps : undefined,
-            t: windowForLaps(laps, prev.t),
+            laps: !picked ? "none" : isAll ? undefined : laps,
+            t: undefined,
+            p: picked ? prev.p : undefined,
           };
         },
+        resetScroll: false,
+      });
+    };
+
+    // Percent window changes replace the history entry, like time window changes.
+    const setPercentWindow = (window: PercentWindow | null) => {
+      const p = window && clampPercent(window);
+      navigate({
+        search: (prev: DashboardSearch): DashboardSearch => ({ ...prev, p: p ?? undefined }),
+        replace: true,
         resetScroll: false,
       });
     };
@@ -155,12 +220,31 @@ export const useDashboardActions = () => {
     };
 
     return {
-      // Selecting laps also zooms to their span; an empty list shows the whole run.
+      // Picking laps compares them over % of the lap; an empty list shows the whole run.
       selectLaps: (lapIds: readonly number[]) => setLaps(() => lapIds),
-      toggleLap: (lapId: number) =>
+      // Back to the default: every lap.
+      selectAllLaps: () => setLaps(() => allLapIds()),
+      // A lap picked here becomes the active lap (the one the stepper moves).
+      // Unpicking it leaves it set, which useActiveLap then ignores.
+      toggleLap: (lapId: number) => {
+        store.getState().setActiveLap(lapId);
         setLaps((laps) =>
           laps.includes(lapId) ? laps.filter((id) => id !== lapId) : [...laps, lapId],
-        ),
+        );
+      },
+      // Swaps the picked lap `active` for the nearest unpicked lap before (-1) or
+      // after (+1) it, which becomes the active lap. False (and nothing changes)
+      // at either end of the run.
+      moveLap: (picked: readonly number[], active: number, step: -1 | 1): boolean => {
+        const target = nextUnpickedLap(allLapIds(), picked, active, step);
+        if (target === null) return false;
+        store.getState().setActiveLap(target);
+        setLaps((laps) => [...laps.filter((id) => id !== active), target]);
+        return true;
+      },
+      // On release of a % drag (charts or map): written to the URL.
+      commitPercentWindow: (window: PercentWindow) => setPercentWindow(window),
+      resetPercentWindow: () => setPercentWindow(null),
       // While a brush is dragged: panels redraw from loaded data, nothing is fetched.
       previewWindow: (window: TimeWindow) => store.getState().setDraftWindow(window),
       // On release: clamped, written to the URL, and the detail data fetched.
@@ -174,8 +258,34 @@ export const useDashboardActions = () => {
           resetScroll: false,
         }),
       setHoverTime: (time: RunTime | null) => store.getState().setHoverTime(time),
+      setHoverPercent: (percent: number | null) => store.getState().setHoverPercent(percent),
       setHoverLap: (lap: number | null) => store.getState().setHoverLap(lap),
       setShowGps: (show: boolean) => store.getState().setShowGps(show),
     };
   }, [runId, navigate, store, queryClient]);
 };
+
+// The nearest lap before (-1) or after (+1) `active` that isn't picked, or null.
+export function nextUnpickedLap(
+  lapIds: readonly number[],
+  picked: readonly number[],
+  active: number,
+  step: -1 | 1,
+): number | null {
+  let i = lapIds.indexOf(active);
+  if (i < 0) return null;
+  for (i += step; i >= 0 && i < lapIds.length; i += step) {
+    if (!picked.includes(lapIds[i])) return lapIds[i];
+  }
+  return null;
+}
+
+// Ordered, clamped to 0–100 and rounded to 0.01%. Null for the whole lap, or a
+// window too thin to keep.
+function clampPercent(window: PercentWindow): PercentWindow | null {
+  const round = (v: number) => Math.round(Math.min(Math.max(v, 0), 100) * 100) / 100;
+  const start = round(Math.min(window[0], window[1]));
+  const end = round(Math.max(window[0], window[1]));
+  if (end <= start || (start === 0 && end === 100)) return null;
+  return [start, end];
+}

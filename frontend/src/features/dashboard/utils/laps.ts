@@ -1,25 +1,29 @@
-import type { MetricsResponse } from "@schemas/metrics.schema";
+import type { Series } from "@components/charts/series";
+import type { LapResponse } from "@schemas/lap.schema";
 import { toRunTime, type RunTimeline, type TimeWindow } from "@features/dashboard/utils/time";
 
-// A lap as the dashboard uses it: its id and where it sits in the run.
+// A lap as the dashboard uses it: its id, where it sits in the run, and its time.
 export type Lap = {
   id: number;
   window: TimeWindow;
+  durationS: number;
 };
 
-export function lapsFromMetrics(metrics: MetricsResponse, timeline: RunTimeline): Lap[] {
-  return metrics.laps.map((lap) => ({
+export function lapsFromResponse(laps: readonly LapResponse[], timeline: RunTimeline): Lap[] {
+  return laps.map((lap) => ({
     id: lap.lap_id,
     window: [toRunTime(timeline, lap.start_time), toRunTime(timeline, lap.end_time)],
+    durationS: lap.duration_s,
   }));
 }
 
-// The window spanning the given laps, or null when none of them are known.
-export function lapsToWindow(laps: readonly Lap[], lapIds: readonly number[]): TimeWindow | null {
-  const selected = laps.filter((lap) => lapIds.includes(lap.id));
-  if (selected.length === 0) return null;
-  return [
-    Math.min(...selected.map((lap) => lap.window[0])),
-    Math.max(...selected.map((lap) => lap.window[1])),
-  ];
+// The chart colors picked laps take, in lap order. Series 2 (brand red) is the car
+// and series 3 (near black/white) is plot furniture, so laps skip both.
+const LAP_SERIES: readonly Series[] = [1, 4, 5, 6, 7, 8];
+
+// A picked lap's color: by its place among the picked laps (ascending), so the
+// lap chips, the chart lines and the map's lines all match. Null if not picked.
+export function lapSeries(pickedLaps: readonly number[], lapId: number): Series | null {
+  const index = pickedLaps.indexOf(lapId);
+  return index < 0 ? null : LAP_SERIES[index % LAP_SERIES.length];
 }

@@ -31,6 +31,31 @@ export const SensorDataResponseSchema = z.object({
 export type SensorSeries = z.infer<typeof SensorSeriesSchema>;
 export type SensorDataResponse = z.infer<typeof SensorDataResponseSchema>;
 
+// Mirrors LapSensorSeries: a SensorSeries during one lap, with how far round the
+// lap (0–100, along the ideal lap) the car was at each reading.
+export const LapSensorSeriesSchema = SensorSeriesSchema.extend({
+  lap_percent: z.array(z.number()),
+});
+
+// Mirrors LapSensorDataResponse: one lap of GET /runs/{id}/laps/sensors/data.
+export const LapSensorDataResponseSchema = z.object({
+  run_id: z.string(),
+  lap_id: z.number().int(),
+  // Null when the lap was never in the percent range.
+  start: DateTimeSchema.nullable(),
+  end: DateTimeSchema.nullable(),
+  series: z.record(z.string(), LapSensorSeriesSchema),
+});
+
+export type LapSensorSeries = z.infer<typeof LapSensorSeriesSchema>;
+export type LapSensorDataResponse = z.infer<typeof LapSensorDataResponseSchema>;
+
+// One lap's readings of `sensors`, over the whole lap.
+export type LapSensorDataQuery = {
+  sensors: string[];
+  lapId: number;
+};
+
 export type SensorDataQuery = {
   sensors: string[];
   start: string;

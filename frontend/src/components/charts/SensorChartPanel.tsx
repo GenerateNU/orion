@@ -12,6 +12,8 @@ import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
 import {
   useDashboardActions,
   useGraphView,
+  usePercentWindow,
+  useSelectedLaps,
   useVisibleWindow,
 } from "@features/dashboard/state/useDashboard";
 import { cx } from "@utils/classNames";
@@ -20,15 +22,20 @@ import styles from "./SensorChartPanel.module.css";
 import SensorChart from "./SensorChart";
 
 // The right pane: tabs of graph cards (state/graphViews.ts), each a channel over
-// time. The active tab is ?view= when that names a tab, else the saved one.
+// time, or over % of the lap for each picked lap. The active tab is ?view= when that names a tab, else the saved one.
 // Tabs work like a browser's: hover for ×, middle-click closes, double-click renames.
 // The tabs are shared by the team, loaded from and saved to the backend.
 export default function SensorChartsPanel({ height = 260 }: { height?: number }) {
   const { isLoading, loadError, saveError } = useGraphTabsSync();
   const views = useGraphViews();
   const view = useGraphView();
-  const { setGraphView, resetWindow } = useDashboardActions();
+  const { setGraphView, resetWindow, resetPercentWindow } = useDashboardActions();
   const visibleWindow = useVisibleWindow();
+  const percentWindow = usePercentWindow();
+  const lapMode = useSelectedLaps().length > 0;
+  // Zoomed: the percent window while laps are picked, else the time window.
+  const zoomed = lapMode ? percentWindow !== null : visibleWindow !== null;
+  const resetZoom = lapMode ? resetPercentWindow : resetWindow;
   const { sensors, sensorsError } = useSensors();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -118,8 +125,8 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
         </div>
 
         <div className={styles.tools}>
-          {visibleWindow && (
-            <button type="button" className={styles.textButton} onClick={() => resetWindow()}>
+          {zoomed && (
+            <button type="button" className={styles.textButton} onClick={() => resetZoom()}>
               Reset zoom
             </button>
           )}

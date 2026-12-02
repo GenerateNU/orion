@@ -2,7 +2,6 @@ import { getRouteApi } from "@tanstack/react-router";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
-import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
 import PageHeader from "@components/layout/PageHeader";
 import StatusBadge from "@components/runs/StatusBadge";
 import Button, { ButtonLink } from "@components/ui/Button";
@@ -13,6 +12,7 @@ import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProv
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
+import { LapPicker } from "@features/dashboard/panels/LapPicker";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import { useRunPipeline } from "@hooks/useRunPipeline";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
@@ -30,33 +30,18 @@ export default function DashboardView() {
   );
 }
 
-// The run dashboard: the track map beside the sensor charts. Each panel reads shared state through
+// The run dashboard: the lap chips over the track map, beside the sensor charts. Each panel reads shared state through
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
   const pipeline = useRunPipeline(runId);
 
-  const breadcrumb = (
-    <Breadcrumb>
-      <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
-      <BreadcrumbCurrent mono>{runId}</BreadcrumbCurrent>
-    </Breadcrumb>
-  );
-
-  if (runIsLoading) {
-    return (
-      <>
-        {breadcrumb}
-        <LoadingState message="Loading run…" />
-      </>
-    );
-  }
+  if (runIsLoading) return <LoadingState message="Loading run…" />;
 
   if (!run) {
     const notFound = runError instanceof ApiError && runError.status === 404;
     return (
       <>
-        {breadcrumb}
         <PageHeader title="Dashboard" />
         {notFound || !runError ? (
           <EmptyState message="This run hasn't been processed. Queue its pipeline from Runs." />
@@ -69,7 +54,7 @@ function RunDashboard() {
 
   return (
     <>
-      {breadcrumb}
+      {/* No breadcrumb: the header names the run, and Back to runs goes back. */}
       <PageHeader
         variant="entity"
         title={run.run_id}
@@ -88,15 +73,20 @@ function RunDashboard() {
       />
 
       <div className={styles.layout}>
-        <section className={styles.panel} aria-labelledby="track-map-heading">
-          <div className={styles.panelHeader}>
-            <h2 id="track-map-heading" className={styles.panelHeading}>
-              Track position
-            </h2>
-            <GpsToggle />
-          </div>
-          <TrackMap />
-        </section>
+        <div className={styles.left}>
+          <section className={styles.panel} aria-labelledby="laps-heading">
+            <LapPicker />
+          </section>
+          <section className={cx(styles.panel, styles.grow)} aria-labelledby="track-map-heading">
+            <div className={styles.panelHeader}>
+              <h2 id="track-map-heading" className={styles.panelHeading}>
+                Track position
+              </h2>
+              <GpsToggle />
+            </div>
+            <TrackMap />
+          </section>
+        </div>
         <section className={cx(styles.panel, styles.right)} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>
             Sensors

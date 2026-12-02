@@ -1,0 +1,111 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.heading {
+  font: var(--type-label-m);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.status {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font: var(--type-data-code);
+  color: var(--text-muted);
+}
+
+/* The ‹ › stepper: text-sized, so it reads as part of the status line. */
+.step {
+  padding: 0 var(--space-0-5);
+  font: inherit;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.step:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Scrolls sideways; the side arrows (or a trackpad) move it. Padded so the
+   active chip's outline isn't clipped. */
+.strip {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 var(--space-2);
+  font: var(--type-label-l);
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* Filled with the lap's series color (inline style). Text in the canvas color
+   reads on every series color in both themes. */
+.picked,
+.picked:hover {
+  color: var(--bg-canvas);
+  border-color: transparent;
+}
+
+.picked:hover {
+  filter: brightness(1.08);
+}
+
+.active {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+.hint {
+  font: var(--type-body-s);
+  color: var(--text-muted);
+}

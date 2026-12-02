@@ -6,11 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from orion_core.geometry import EARTH_RADIUS_M, to_local_xy
+from orion_core.ideal_lap import assign_lap_ids
 from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.lap_progress_step.lap_progress_step import LapProgressStep
-from orion_pipeline.steps.lap_progress_step.lap_progress_utils import assign_lap_ids
-from orion_pipeline.steps.lap_step.lap_constants import EARTH_RADIUS_M
-from orion_pipeline.steps.lap_step.lap_utils import to_local_xy
 
 ORIGIN_LAT, ORIGIN_LON = 42.34, -71.09
 START = datetime(2026, 1, 1, 12, 0, 0)

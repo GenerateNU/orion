@@ -74,6 +74,59 @@
   opacity: 0.35;
 }
 
+/* While laps are picked (LapTrackMap): a band a fixed number of meters either
+   side of the ideal lap. Its strokes are in SVG units (widths set inline from
+   meters), not screen pixels, so the band keeps its real width at any size. */
+.stage .bandHalo,
+.stage .bandEdge,
+.stage .bandFill,
+.stage .windowArea path {
+  vector-effect: none;
+  fill: none;
+  pointer-events: none;
+}
+
+.bandHalo {
+  stroke: var(--track-casing);
+}
+
+.bandEdge {
+  stroke: var(--track-road);
+}
+
+.bandFill {
+  stroke: color-mix(in srgb, var(--text-muted) 22%, var(--bg-surface));
+}
+
+/* The ideal lap: the dotted line every lap percent is measured along. */
+.ideal {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 4;
+  pointer-events: none;
+}
+
+/* A picked lap, in its chart color (inline). */
+.lapLine {
+  fill: none;
+  stroke-width: 2.25;
+  pointer-events: none;
+}
+
+/* The percent window: an area of the band, not a line on one lap. Butt ends so
+   it stops square at the handles. */
+.windowArea path {
+  stroke: var(--track-window);
+  stroke-linecap: butt;
+  opacity: 0.3;
+  transition: opacity 150ms;
+}
+
+.windowArea.pending path {
+  opacity: 0.12;
+}
+
 /* Raw GPS readings over the road (GpsTraceLayer), shown with the GPS switch. */
 .gps {
   pointer-events: none;

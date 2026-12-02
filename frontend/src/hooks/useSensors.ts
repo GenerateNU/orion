@@ -1,7 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryObserverResult } from "@tanstack/react-query";
 import {
+  LapSensorDataResponseSchema,
   SensorDataResponseSchema,
   SensorResponseSchema,
+  type LapSensorDataQuery,
+  type LapSensorDataResponse,
   type SensorDataQuery,
   type SensorDataResponse,
   type SensorResponse,
@@ -13,6 +16,7 @@ import { apiUrls } from "@utils/urls";
 import { z } from "zod";
 
 const SensorListSchema = z.array(SensorResponseSchema);
+const LapSensorListSchema = z.array(LapSensorDataResponseSchema);
 
 // Both routes read Penelope directly: they fail with 503 if it isn't configured,
 // or 502 if it's unreachable (VPN off).
@@ -78,3 +82,36 @@ export const useSensorData = <TData = SensorDataResponse>(
     sensorDataRefetch: query.refetch,
   };
 };
+
+// Hook for readings of each query's `sensors` over one whole lap, each reading with
+// its `lap_percent`: one request (and cache entry) per lap, so picking another lap
+// fetches only that one. Results come back in the order of `queries`. A lap that
+// has no percentages (the run has fewer than 3 laps, or isn't processed) is a 404.
+// Keep `queries` and `combine` stable (memoised).
+export const useLapSensorData = <TCombined>(
+  runId: string | undefined,
+  queries: readonly LapSensorDataQuery[],
+  combine: (results: QueryObserverResult<LapSensorDataResponse>[]) => TCombined,
+) =>
+  useQueries({
+    queries: queries.map((query) => ({
+      queryKey: runDataKeys.lapSensors(runId, query),
+      queryFn: async (): Promise<LapSensorDataResponse> => {
+        if (!runId) {
+          throw new Error("Run ID is required");
+        }
+
+        const { data } = await axios.get(apiUrls.lapSensorData(runId), {
+          params: { sensors: query.sensors.join(","), lap_ids: query.lapId },
+        });
+
+        const result = LapSensorListSchema.safeParse(data);
+        if (!result.success) {
+          throw new Error(`Data validation failed: ${result.error.message}`);
+        }
+        return result.data[0];
+      },
+      enabled: !!runId && query.sensors.length > 0,
+    })),
+    combine,
+  });

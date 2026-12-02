@@ -5,16 +5,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from orion_pipeline.steps.lap_progress_step.lap_progress_utils import (
+from orion_core.ideal_lap import (
     IdealLap,
     assign_lap_ids,
-    distance_along,
     find_medoid,
-    lap_percents,
     mean_distance,
     middle_laps,
     resample,
     smooth_loop,
+)
+from orion_pipeline.steps.lap_progress_step.lap_progress_utils import (
+    distance_along,
+    lap_percents,
 )
 
 START = datetime(2026, 1, 1, 12, 0, 0)

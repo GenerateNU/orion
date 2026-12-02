@@ -4,7 +4,7 @@ import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import { useRunPositions } from "@features/dashboard/data/useDashboardData";
-import { useHoverTimeSubscription } from "@features/dashboard/state/useDashboard";
+import { useHoverTimeSubscription, useSelectedLaps } from "@features/dashboard/state/useDashboard";
 import {
   anchorAt,
   distanceAt,
@@ -16,9 +16,11 @@ import {
   tickAt,
   trackPath,
   windowPath,
+  type Track,
 } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
+import { LapTrackMap } from "./LapTrackMap";
 import { TrackVisualization, type DragMode } from "./TrackVisualization";
 import {
   clampHalf,
@@ -60,17 +62,11 @@ function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
   return { x: p.x, y: p.y, unitsPerPx: 1 / ctm.a };
 }
 
-// The car sits at the window's centre: drag it to slide the window along the run;
-// drag either white handle to resize the window, by the same distance of road on
-// both sides of the car.
-// A drag only redraws the map; the window is committed (and other panels update)
-// on release.
+// The track map: the whole run over time (RunTrackMap), or, while laps are
+// picked, the picked laps on the ideal lap with a percent window (LapTrackMap).
+// Both draw in the frame of the whole run's positions.
 export function TrackMap() {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const ghostRef = useRef<SVGCircleElement | null>(null);
-  const dragRef = useRef<Drag | null>(null);
-  const [dragMode, setDragMode] = useState<DragMode | null>(null);
-
+  const picked = useSelectedLaps();
   const {
     positions,
     positionsIsLoading: isLoading,
@@ -85,11 +81,29 @@ export function TrackMap() {
         : null,
     [positions],
   );
+
+  if (isLoading) return <LoadingState message="Loading track…" />;
+  if (error) return <ErrorState error={error} />;
+  if (!track) return <EmptyState message="No position data for this run." />;
+  if (picked.length > 0) return <LapTrackMap track={track} />;
+  return <RunTrackMap track={track} isPlaceholderData={isPlaceholderData} />;
+}
+
+// The car sits at the window's centre: drag it to slide the window along the run;
+// drag either white handle to resize the window, by the same distance of road on
+// both sides of the car.
+// A drag only redraws the map; the window is committed (and other panels update)
+// on release.
+function RunTrackMap({ track, isPlaceholderData }: { track: Track; isPlaceholderData: boolean }) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const ghostRef = useRef<SVGCircleElement | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const [dragMode, setDragMode] = useState<DragMode | null>(null);
+
   const { selection, selectionRef, update, commit, applied } = useTrackSelection(track);
 
   // Static layers, once per track.
   const base = useMemo(() => {
-    if (!track) return null;
     return {
       road: trackPath(track),
       gaps: gapPath(track),
@@ -99,11 +113,11 @@ export function TrackMap() {
 
   // Memoised per track, so drags (which re-render this component) don't
   // re-render it, and the GPS switch never re-renders this component at all.
-  const gpsLayer = useMemo(() => (track ? <GpsTraceLayer track={track} /> : null), [track]);
+  const gpsLayer = useMemo(() => <GpsTraceLayer track={track} />, [track]);
 
   // The selection's layers, on every drag move.
   const shape = useMemo(() => {
-    if (!track || !selection) return null;
+    if (!selection) return null;
     const [from, to] = selectionWindow(track, selection);
     const ends = [anchorAt(track, from), anchorAt(track, to)] as const;
     const car = anchorAt(track, selection.center);
@@ -129,7 +143,7 @@ export function TrackMap() {
   // directly, not through React state, so the map doesn't re-render per frame.
   useHoverTimeSubscription((t) => {
     const ghost = ghostRef.current;
-    if (!ghost || !track) return;
+    if (!ghost) return;
     const pos = positionAt(track, t);
     ghost.setAttribute("visibility", pos ? "visible" : "hidden");
     if (pos) {
@@ -249,11 +263,7 @@ export function TrackMap() {
     [track, selectionRef, update, finishDrag],
   );
 
-  if (isLoading) return <LoadingState message="Loading track…" />;
-  if (error) return <ErrorState error={error} />;
-  if (!track || !base || !shape || !selection) {
-    return <EmptyState message="No position data for this run." />;
-  }
+  if (!shape || !selection) return <EmptyState message="No position data for this run." />;
 
   return (
     // Placeholder data is the previous request's, shown while new data loads: dim

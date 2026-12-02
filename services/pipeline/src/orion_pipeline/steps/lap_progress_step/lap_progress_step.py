@@ -3,17 +3,16 @@ from collections.abc import Iterator
 import numpy as np
 import pandas as pd
 
+from orion_core.geometry import to_local_xy
+from orion_core.ideal_lap import assign_lap_ids, build_ideal_lap
 from orion_core.queries.orion_queries import select_estimated_positions, select_laps
 from orion_pipeline.clients.oriondb_client import OrionDBClient
 from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.base_step import PipelineStep
 from orion_pipeline.steps.lap_progress_step.lap_progress_utils import (
-    assign_lap_ids,
-    build_ideal_lap,
     distance_along,
     lap_percents,
 )
-from orion_pipeline.steps.lap_step.lap_utils import to_local_xy
 from orion_pipeline.steps.step_registry import register_step
 
 

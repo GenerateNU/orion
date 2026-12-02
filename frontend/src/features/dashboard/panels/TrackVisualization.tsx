@@ -40,15 +40,15 @@ export interface TrackVisualizationProps {
 }
 
 // How far the "START" label sits past the outer end of its tick, in SVG units.
-const LABEL_GAP = 3;
+export const LABEL_GAP = 3;
 
 // An arrow pointing along +x (rotated to the heading), centred on the car's
 // position, in SVG units.
-const CAR_ARROW = "M2.6 0 L-1.9 2.1 L-0.9 0 L-1.9 -2.1 Z";
+export const CAR_ARROW = "M2.6 0 L-1.9 2.1 L-0.9 0 L-1.9 -2.1 Z";
 
 // A window edge: a bar across the track, like the ends of a range slider. Shaped
 // differently from the car so it's clear which one moves and which one resizes.
-function EdgeHandle({ tick, role }: { tick: Tick; role: "start" | "end" }) {
+export function EdgeHandle({ tick, role }: { tick: Tick; role: "start" | "end" }) {
   const line = { x1: tick.x1, y1: tick.y1, x2: tick.x2, y2: tick.y2 };
   return (
     <g className={styles.handle} data-handle={role}>

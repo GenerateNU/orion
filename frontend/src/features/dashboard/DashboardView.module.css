@@ -1,5 +1,5 @@
-/* Fills the space below the header: track map (40%, scaled to fit, never scrolls)
-   beside the sensor charts (60%, scrolls on its own). Stacked when narrow, and the
+/* Fills the space below the header: the lap chips over the track map (40%, scaled
+   to fit, never scrolls) beside the sensor charts (60%, scrolls on its own). Stacked when narrow, and the
    page scrolls instead. */
 .layout {
   flex: 1;
@@ -7,6 +7,18 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--space-4);
+}
+
+/* The lap chips, then the track map taking the rest of the height. */
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.grow {
+  flex: 1;
 }
 
 .panel {

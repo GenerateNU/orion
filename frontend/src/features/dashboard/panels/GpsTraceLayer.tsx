@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSensorTrace } from "@features/dashboard/data/useDashboardData";
 import { useShowGpsSubscription } from "@features/dashboard/state/useDashboard";
 import { readingsDots, type Track } from "@features/dashboard/utils/trackmap";
+import type { TimeWindow } from "@features/dashboard/utils/time";
 import styles from "./TrackMap.module.css";
 
 const GPS_SENSOR = "TPU/GPS/Location";
@@ -25,7 +26,14 @@ const visibility = (show: boolean) => (show ? "visible" : "hidden");
  * starts the request: the readings come from Penelope (needs the VPN), so a run
  * where GPS is never shown never asks for them.
  */
-export const GpsTraceLayer = memo(function GpsTraceLayer({ track }: { track: Track }) {
+type GpsLayerProps = {
+  track: Track;
+  // Only readings in these windows (the picked laps); all of them when left out.
+  // Keep it stable (memoised).
+  windows?: readonly TimeWindow[];
+};
+
+export const GpsTraceLayer = memo(function GpsTraceLayer({ track, windows }: GpsLayerProps) {
   const groupRef = useRef<SVGGElement>(null);
   const [requested, setRequested] = useState(false);
 
@@ -43,16 +51,20 @@ export const GpsTraceLayer = memo(function GpsTraceLayer({ track }: { track: Tra
   // Read at render so a render never undoes the subscription's last write.
   return (
     <g ref={groupRef} className={styles.gps} visibility={visibility(isShown())}>
-      {requested && <GpsTrace track={track} />}
+      {requested && <GpsTrace track={track} windows={windows} />}
     </g>
   );
 });
 
-function GpsTrace({ track }: { track: Track }) {
+function GpsTrace({ track, windows }: GpsLayerProps) {
   const { trace, traceIsLoading, traceError } = useSensorTrace(GPS_SENSORS, "overview");
   const series = trace?.series[GPS_SENSOR];
 
-  const d = useMemo(() => (series ? readingsDots(track, series.values) : ""), [track, series]);
+  const d = useMemo(
+    () =>
+      series ? readingsDots(track, series.values, windows && { time: series.time, windows }) : "",
+    [track, series, windows],
+  );
 
   const status = traceError
     ? "GPS unavailable"

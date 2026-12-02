@@ -1,13 +1,22 @@
 import { useCallback, useMemo } from "react";
-import { keepPreviousData } from "@tanstack/react-query";
-import type { MetricsResponse } from "@schemas/metrics.schema";
-import type { SensorDataResponse, SensorSeries } from "@schemas/sensor.schema";
+import { keepPreviousData, type QueryObserverResult } from "@tanstack/react-query";
+import type { LapResponse } from "@schemas/lap.schema";
+import type {
+  LapSensorDataResponse,
+  LapSensorSeries,
+  SensorDataResponse,
+  SensorSeries,
+} from "@schemas/sensor.schema";
 import type { StateDataResponse } from "@schemas/state.schema";
-import { useMetrics } from "@hooks/useMetrics";
-import { useSensorData } from "@hooks/useSensors";
+import { useRunLaps } from "@hooks/useRunLaps";
+import { useLapSensorData, useSensorData } from "@hooks/useSensors";
 import { useStateEstimation } from "@hooks/useStateEstimation";
-import { useCommittedWindow, useDashboardRun } from "@features/dashboard/state/useDashboard";
-import { lapsFromMetrics, type Lap } from "@features/dashboard/utils/laps";
+import {
+  useCommittedWindow,
+  useDashboardRun,
+  useSelectedLaps,
+} from "@features/dashboard/state/useDashboard";
+import { lapsFromResponse, type Lap } from "@features/dashboard/utils/laps";
 import { snapWindow, toIsoRange, type TimeWindow } from "@features/dashboard/utils/time";
 
 // The data panels draw, for the opened run. Each hook wraps an API hook from
@@ -47,17 +56,18 @@ const useFetchWindow = (scope: DataScope): TimeWindow | null => {
   }, [scope, committed, durationMs]);
 };
 
+// The run's laps, in lap order, with their windows as RunTime.
 export const useLaps = () => {
   const { runId, timeline } = useDashboardRun();
   const select = useCallback(
-    (metrics: MetricsResponse): Lap[] => (timeline ? lapsFromMetrics(metrics, timeline) : []),
+    (laps: LapResponse[]): Lap[] => (timeline ? lapsFromResponse(laps, timeline) : []),
     [timeline],
   );
-  const { metrics, metricsIsLoading, metricsError } = useMetrics(runId, {
+  const { runLaps, runLapsIsLoading, runLapsError } = useRunLaps(runId, {
     select,
     enabled: !!timeline,
   });
-  return { laps: metrics, lapsIsLoading: metricsIsLoading, lapsError: metricsError };
+  return { laps: runLaps, lapsIsLoading: runLapsIsLoading, lapsError: runLapsError };
 };
 
 export type RunPositions = {
@@ -132,4 +142,43 @@ export const useSensorTrace = (sensors: readonly string[], scope: DataScope) => 
     traceIsPlaceholderData: sensorDataIsPlaceholderData,
     traceError: sensorDataError,
   };
+};
+
+export type LapTrace = {
+  lapId: number;
+  // Keyed by `dataTypeName`. Each series' `lap_percent[i]` is the x of
+  // `values[i]`: how far round the lap (0–100) the reading was.
+  series: Record<string, LapSensorSeries>;
+};
+
+export type LapSensorTraces = {
+  // One per picked lap that has loaded, in lap order.
+  traces: LapTrace[];
+  // While any picked lap is still loading for the first time.
+  isLoading: boolean;
+  // The first lap that failed, if any.
+  error: Error | null;
+};
+
+const combineLapTraces = (
+  results: QueryObserverResult<LapSensorDataResponse>[],
+): LapSensorTraces => ({
+  traces: results.flatMap((result) =>
+    result.data ? [{ lapId: result.data.lap_id, series: result.data.series }] : [],
+  ),
+  isLoading: results.some((result) => result.isLoading),
+  error: results.find((result) => result.error)?.error ?? null,
+});
+
+// Raw readings of `sensors` over each picked lap, from Penelope, each reading with
+// its lap percent. Always whole laps: zooming to a percent window happens in the
+// chart, so a drag never refetches. Keep `sensors` stable (a constant or memo).
+export const useLapSensorTraces = (sensors: readonly string[]): LapSensorTraces => {
+  const { runId } = useDashboardRun();
+  const laps = useSelectedLaps();
+  const queries = useMemo(() => {
+    const sorted = [...sensors].sort();
+    return laps.map((lapId) => ({ sensors: sorted, lapId }));
+  }, [sensors, laps]);
+  return useLapSensorData(runId, queries, combineLapTraces);
 };

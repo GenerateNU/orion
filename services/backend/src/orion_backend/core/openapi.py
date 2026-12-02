@@ -8,6 +8,7 @@ from orion_backend.schemas.error_schema import ErrorResponse
 TAGS_METADATA = [
     {"name": "health", "description": "Is the API up?"},
     {"name": "runs", "description": "Runs stored in OrionDB."},
+    {"name": "laps", "description": "A run's laps and the ideal lap, from OrionDB."},
     {"name": "pipeline", "description": "Trigger and inspect pipeline jobs."},
     {"name": "sensors", "description": "Raw sensor data, read straight from Penelope."},
     {"name": "penelope", "description": "Runs recorded in Penelope (read-only)."},
