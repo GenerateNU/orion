@@ -282,7 +282,7 @@ export function TrackMap() {
 
       <p className={styles.hint}>
         {applied
-          ? "Drag the car to move the window · drag a handle to resize · Esc cancels"
+          ? "Drag the arrow to move the window. Drag a handle to resize"
           : "Drag the car or click the track to select a window"}
       </p>
     </div>

@@ -7,7 +7,7 @@ import type { RunResponse } from "@schemas/run.schema";
 import { runDataKeys, runKeys } from "@api/queryKeys";
 import { useRun } from "@hooks/useRuns";
 import { useDashboardStoreApi } from "@features/dashboard/state/dashboardStore";
-import { lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
+import { activeLapOf, lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
 import type { DashboardSearch } from "@features/dashboard/utils/search";
 import {
   clampWindow,
@@ -36,6 +36,13 @@ export const useDashboardRun = () => {
 
 export const useSelectedLaps = (): readonly number[] =>
   dashboardRoute.useSearch({ select: (search) => search.laps ?? NO_LAPS });
+
+// The picked lap the lap strip's arrows move; null on the whole run.
+export const useActiveLap = (): number | null => {
+  const selected = useSelectedLaps();
+  const active = useStore(useDashboardStoreApi(), (state) => state.activeLap);
+  return activeLapOf(selected, active);
+};
 
 // The window set by commitWindow / selectLaps; null is the whole run. The data
 // hooks fetch it themselves (data/useDashboardData.ts, scope "detail").
@@ -176,6 +183,7 @@ export const useDashboardActions = () => {
       setHoverTime: (time: RunTime | null) => store.getState().setHoverTime(time),
       setHoverLap: (lap: number | null) => store.getState().setHoverLap(lap),
       setShowGps: (show: boolean) => store.getState().setShowGps(show),
+      setActiveLap: (lap: number | null) => store.getState().setActiveLap(lap),
     };
   }, [runId, navigate, store, queryClient]);
 };

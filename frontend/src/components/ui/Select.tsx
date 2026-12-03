@@ -16,6 +16,8 @@ type SelectProps = {
   "aria-label"?: string;
   placeholder?: string;
   disabled?: boolean;
+  // "sm": 28px tall, like a size="sm" Button, for toolbars.
+  size?: "md" | "sm";
   className?: string;
 };
 
@@ -28,6 +30,7 @@ export default function Select({
   "aria-label": ariaLabel,
   placeholder,
   disabled,
+  size = "md",
   className,
 }: SelectProps) {
   const id = useId();
@@ -43,7 +46,7 @@ export default function Select({
         <RadixSelect.Trigger
           id={id}
           aria-label={ariaLabel}
-          className={cx(fieldStyles.field, styles.trigger)}
+          className={cx(fieldStyles.field, styles.trigger, size === "sm" && styles.sm)}
         >
           <span className={styles.value}>
             <RadixSelect.Value placeholder={placeholder} />
@@ -54,7 +57,7 @@ export default function Select({
         </RadixSelect.Trigger>
         <RadixSelect.Portal>
           <RadixSelect.Content className={styles.content} position="popper" sideOffset={4}>
-            <RadixSelect.Viewport>
+            <RadixSelect.Viewport className={cx(size === "sm" && styles.smList)}>
               {options.map((option) => (
                 <RadixSelect.Item key={option.value} value={option.value} className={styles.item}>
                   <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>

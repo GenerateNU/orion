@@ -7,7 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from orion_backend.core.database import get_optional_penelope_db, get_orion_db
 from orion_backend.core.openapi import error_responses
-from orion_backend.schemas.run_schema import RunLapSummaryResponse, RunResponse
+from orion_backend.schemas.run_schema import (
+    RunLapsResponse,
+    RunLapSummaryResponse,
+    RunResponse,
+)
 from orion_backend.services.run_service import RunService
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -45,6 +49,21 @@ async def get_run(
 ) -> RunResponse:
     """One run by id. 404 if OrionDB has never seen it."""
     return await service.get_run(run_id)
+
+
+@router.get(
+    "/{run_id}/laps",
+    response_model=RunLapsResponse,
+    summary="List a run's laps",
+    responses=error_responses(404),
+)
+async def list_run_laps(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: RunService = Depends(get_run_service),
+) -> RunLapsResponse:
+    """Every lap of the run with its start and end time, from OrionDB `laps`. Empty
+    until the lap step has run. 404 if OrionDB has never seen the run."""
+    return await service.get_laps(run_id)
 
 
 @router.get(
