@@ -85,8 +85,9 @@ def build_ideal_lap(
 
     furthest = lap_ids == max(np.unique(lap_ids), key=driven_m)
     ideal = resample(x[furthest], y[furthest], closed=False)
-    # Matching needs a few points to take directions from.
-    return ideal if len(ideal.x) > 3 else None
+    # `loop_directions` needs 3+ points: with fewer, a point's next and previous
+    # neighbors are the same point, so its direction is 0/0 (NaN).
+    return ideal if len(ideal.x) >= 3 else None
 
 
 def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> list[IdealLap]:
