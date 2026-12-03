@@ -7,7 +7,7 @@ from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 T0 = pd.Timestamp("2026-01-01")
 LAT0, LON0 = 42.34, -71.09
 # Written out instead of imported, so a wrong constant in the code gets caught
-METERS_PER_DEGREE_LAT = 111_320.0
+METERS_PER_DEGREE_LAT = 6_371_000.0 * np.pi / 180
 MPS_PER_MPH = 0.44704
 
 
@@ -41,7 +41,7 @@ def run(df: pd.DataFrame, chunk: int | None = None) -> list[Tick]:
 # Fixes at 0 and 1000 ms, 15 m apart heading east: the filter starts at 1000 ms
 # with v = 15 m / 1 s = 15 m/s
 START = (gps(0, 0, 0), gps(1000, 15, 0))
-GPS_STD_M = 1.5
+GPS_STD_M = 3.4
 
 
 def test_starts_from_two_fixes():
@@ -59,7 +59,7 @@ def test_starts_from_two_fixes():
 def test_start_heading_uncertainty_comes_from_the_baseline():
     tick = run(readings(*START))[0]
 
-    # Two fixes 15 m apart, each off by ~1.5 m: heading var 2 * 1.5^2 / 15^2
+    # Two fixes 15 m apart, each off by ~3.4 m: heading var 2 * 3.4^2 / 15^2
     np.testing.assert_allclose(tick.p[THETA, THETA], 2 * GPS_STD_M**2 / 15**2)
 
 
@@ -138,7 +138,9 @@ def clipped_gyro(ms: float, sign: float) -> tuple:
 
 def clipped_yaw_radps(sign: float) -> float:
     up = np.array([-0.859, -0.037, 0.511])
-    return sign * CLIP_MDPS * np.dot(up, up) / abs(up[0]) * np.pi / 180 / 1000 - 0.0075
+    return float(
+        sign * CLIP_MDPS * np.dot(up, up) / abs(up[0]) * np.pi / 180 / 1000 - 0.0075
+    )
 
 
 def test_clipped_gyro_pulls_turn_rate_up_toward_the_clip():

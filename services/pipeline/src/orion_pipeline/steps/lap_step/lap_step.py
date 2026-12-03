@@ -6,6 +6,7 @@ import pandas as pd
 
 from orion_core.queries.orion_queries import select_estimated_positions
 from orion_pipeline.clients.oriondb_client import OrionDBClient
+from orion_pipeline.geo import to_local_xy
 from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.base_step import PipelineStep
 from orion_pipeline.steps.lap_step.lap_utils import (
@@ -13,7 +14,6 @@ from orion_pipeline.steps.lap_step.lap_utils import (
     build_lap_rows,
     find_crossings,
     find_gate,
-    to_local_xy,
 )
 from orion_pipeline.steps.step_registry import register_step
 
@@ -31,8 +31,6 @@ class LapStep(PipelineStep):
     depends_on = ("state_step",)
     reads_from = "oriondb"
     output_table = "laps"
-    # Required by PipelineStep, but unused: `extract` reads the run in one frame.
-    pagination_key = ("time",)
 
     # The reader for the lap step will always be OrionDBClient and never PenelopeClient
     reader: OrionDBClient

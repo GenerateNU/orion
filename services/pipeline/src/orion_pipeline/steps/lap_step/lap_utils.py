@@ -1,6 +1,6 @@
 """Pure geometry helpers for lap detection (see docs/lap_detection.md).
 
-Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
+Positions are numpy arrays of local x/y meters (see `orion_pipeline.geo.to_local_xy`), in time order.
 """
 
 from dataclasses import dataclass
@@ -8,11 +8,9 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 
-from orion_pipeline.steps.lap_step.lap_constants import EARTH_RADIUS_M
-
-FloatArray = NDArray[np.float64]
+from orion_pipeline.geo import FloatArray
 
 
 @dataclass(frozen=True)
@@ -28,17 +26,6 @@ class Gate:
     heading_x: float
     heading_y: float
     half_width_m: float
-
-
-def to_local_xy(lat: ArrayLike, lon: ArrayLike) -> tuple[FloatArray, FloatArray]:
-    """Latitude/longitude in degrees to meters east (x) and north (y) of the first point."""
-    lat = np.asarray(lat, dtype=np.float64)
-    lon = np.asarray(lon, dtype=np.float64)
-    if lat.size == 0:
-        return lat, lon
-    x = EARTH_RADIUS_M * np.radians(lon - lon[0]) * np.cos(np.radians(lat[0]))
-    y = EARTH_RADIUS_M * np.radians(lat - lat[0])
-    return x, y
 
 
 def headings(x: FloatArray, y: FloatArray) -> tuple[FloatArray, FloatArray]:

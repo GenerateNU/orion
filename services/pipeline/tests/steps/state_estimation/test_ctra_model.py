@@ -11,12 +11,11 @@ from orion_pipeline.steps.state_estimation.state import (
     A,
     V,
 )
-from orion_pipeline.steps.state_estimation.state_model_config import PhysicsModelConfig
 
 
 @pytest.fixture
 def model() -> CTRAModel:
-    return CTRAModel(PhysicsModelConfig("ctra", {}))
+    return CTRAModel()
 
 
 def make_state(px=0.0, py=0.0, v=0.0, theta=0.0, omega=0.0, a=0.0) -> np.ndarray:

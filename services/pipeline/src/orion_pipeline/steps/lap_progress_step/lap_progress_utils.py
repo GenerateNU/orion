@@ -1,6 +1,6 @@
 """Helpers for the lap progress step (see docs/lap_progress.md).
 
-Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
+Positions are numpy arrays of local x/y meters (see `orion_pipeline.geo.to_local_xy`), in time order.
 """
 
 from collections.abc import Sequence

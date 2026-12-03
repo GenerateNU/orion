@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from orion_pipeline.geo import to_lat_lon
 from orion_pipeline.runner.run_context import RunContext
-from orion_pipeline.steps.lap_step.lap_constants import EARTH_RADIUS_M
 from orion_pipeline.steps.lap_step.lap_step import LapStep
 
 ORIGIN_LAT, ORIGIN_LON = 42.34, -71.09
@@ -17,8 +17,7 @@ POINTS_PER_SECOND = 10
 
 def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     """estimated_car_state rows for a path given in local x/y meters."""
-    lat = ORIGIN_LAT + np.degrees(y / EARTH_RADIUS_M)
-    lon = ORIGIN_LON + np.degrees(x / (EARTH_RADIUS_M * np.cos(np.radians(ORIGIN_LAT))))
+    lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     time = pd.date_range(START, periods=len(x), freq=f"{1000 // POINTS_PER_SECOND}ms")
     return pd.DataFrame({"time": time, "lattitude": lat, "longitude": lon})
 

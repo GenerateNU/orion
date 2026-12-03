@@ -1,33 +1,32 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from functools import cache
 
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2
 
+from orion_pipeline.geo import to_local_xy
 from orion_pipeline.steps.state_estimation.ctra_model import CTRAModel
 from orion_pipeline.steps.state_estimation.kalman_filter import UnscentedKalmanFilter
-from orion_pipeline.steps.state_estimation.physics_model import PhysicsModel
-from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
-from orion_pipeline.steps.state_estimation.state_model_config import (
-    GYRO_CLIPPED_STD_RADPS,
-    STATIONARY_STD,
-    ImuMount,
-    PhysicsModelConfig,
-    UKFConfig,
-    UnitConversions,
+from orion_pipeline.steps.state_estimation.state import (
+    OMEGA,
+    PX,
+    PY,
+    THETA,
+    V,
 )
-
-PHYSICS_MODELS: dict[str, Callable[[PhysicsModelConfig], PhysicsModel]] = {
-    "ctra": CTRAModel,
-}
-
-
-@cache
-def gate_threshold(confidence: float, dof: int) -> float:
-    """NIS above this is rejected: the chi-square quantile for dof dimensions."""
-    return float(chi2.ppf(confidence, dof))
+from orion_pipeline.steps.state_estimation.state_model_config import (
+    GPS,
+    GYRO,
+    GYRO_CLIP_MDPS,
+    GYRO_CLIPPED_STD_RADPS,
+    GYRO_YAW_BIAS_RADPS,
+    IMU_UP,
+    MPS_PER_MPH,
+    RADPS_PER_MDPS,
+    SPEED,
+    STATIONARY_STD,
+    UKFConfig,
+)
 
 
 @dataclass(frozen=True)
@@ -41,21 +40,42 @@ class Tick:
     p_pred: np.ndarray | None
     cross_cov: np.ndarray | None
 
+    @property
+    def is_startup(self) -> bool:
+        return self.x_pred is None
+
+
+def _position(states: np.ndarray) -> np.ndarray:
+    return states[:, [PX, PY]]
+
+
+def _speed(states: np.ndarray) -> np.ndarray:
+    return states[:, [V]]
+
+
+def _turn_rate(states: np.ndarray) -> np.ndarray:
+    return states[:, [OMEGA]]
+
+
+def _speed_and_turn_rate(states: np.ndarray) -> np.ndarray:
+    return states[:, [V, OMEGA]]
+
 
 class UKFRunner:
     """Forward UKF pass over time-ordered [time, sensor, values] readings on a 10ms grid.
 
-    Not a pipeline step: no DB, runner or step base class, so it can be used and
-    tested on its own. Feed readings in any batch size with push(), then call
-    flush() once at the end.
+    Feed readings in any batch size with push(), then call flush() once at the end.
     """
 
     def __init__(self, config: UKFConfig | None = None) -> None:
         self.config = config or UKFConfig()
-        cfg = self.config
-        self.model = PHYSICS_MODELS[cfg.physics.model_name](cfg.physics)
-        self.p0 = np.diag(cfg.p0)
-        self.sensors = cfg.sensors
+        self.model = CTRAModel(self.config.ctra)
+        self._updates: dict[str, Callable[[UnscentedKalmanFilter, list[float]], None]]
+        self._updates = {
+            GPS: self._update_gps,
+            SPEED: self._update_speed,
+            GYRO: self._update_gyro,
+        }
 
         self.ukf: UnscentedKalmanFilter | None = None
         self.tick_time: pd.Timestamp | None = None
@@ -88,29 +108,32 @@ class UKFRunner:
         return ticks
 
     def _filter(self, readings: pd.DataFrame) -> None:
-        """Run the filter over readings, one 10ms tick at a time."""
-
-        for tick_time, tick_readings in readings.groupby(
-            readings["time"].dt.floor(self.config.tick)
-        ):
-            if (
-                self.ukf is not None
-                and self.tick_time is not None
-                and tick_time - self.tick_time > self.config.max_gap
-            ):
-                self.ukf = None
-
-            if self.ukf is None or self.tick_time is None:
+        """Run the filter over readings, one tick at a time."""
+        tick_times = readings["time"].dt.floor(self.config.tick)
+        for tick_time, tick_readings in readings.groupby(tick_times):
+            self._stop_after_gap(tick_time)
+            if self.ukf is None:
                 self._try_start(tick_time, tick_readings)
                 continue
-
-            # Ticks with no readings still predict, so the grid stays even
-            while self.tick_time + self.config.tick < tick_time:
-                self._step(self.tick_time + self.config.tick, [])
+            self._predict_empty_ticks_until(tick_time)
             self._step(
                 tick_time,
                 zip(tick_readings["sensor"], tick_readings["values"], strict=True),
             )
+
+    def _stop_after_gap(self, tick_time: pd.Timestamp) -> None:
+        """Drop the filter after a silence longer than max_gap, so it restarts."""
+        if (
+            self.tick_time is not None
+            and tick_time - self.tick_time > self.config.max_gap
+        ):
+            self.ukf = None
+
+    def _predict_empty_ticks_until(self, tick_time: pd.Timestamp) -> None:
+        """Step through ticks with no readings, so the grid stays even."""
+        assert self.tick_time is not None
+        while self.tick_time + self.config.tick < tick_time:
+            self._step(self.tick_time + self.config.tick, [])
 
     def _step(
         self, tick_time: pd.Timestamp, readings: Iterable[tuple[str, list[float]]]
@@ -120,105 +143,105 @@ class UKFRunner:
         if ukf is None or prev is None:
             raise RuntimeError("Filter stepped before it was started.")
 
-        dt = (tick_time - prev).total_seconds()
-        prediction = ukf.predict(dt)
-
+        prediction = ukf.predict((tick_time - prev).total_seconds())
         for sensor, values in readings:
-            z, h = self._measurement(sensor, values)
-            s = self.sensors[sensor]
-            noise_std = s.noise_std
-            if (
-                sensor == "vcu_imu_gyro"
-                and np.max(np.abs(values)) >= ImuMount.CLIP_MDPS
-            ):
-                # Clipped: the true rate is at least the reading, so it only
-                # pulls the turn rate up toward it, never back down
-                turn_rate = ukf.x[OMEGA]
-                if np.sign(turn_rate) == np.sign(z[0]) and abs(turn_rate) >= abs(z[0]):
-                    continue
-                noise_std = GYRO_CLIPPED_STD_RADPS
-            R = noise_std**2 * np.eye(len(z))
-            gate = s.gate_confidence and gate_threshold(s.gate_confidence, len(z))
-            ukf.update(z, h, R, gate)
-            if sensor == "vcu_speed" and abs(z[0]) < self.config.stationary_speed_mps:
-                # Parked: hold speed and turn rate at 0
-                ukf.update(
-                    np.zeros(2),
-                    lambda s: s[:, [V, OMEGA]],
-                    np.diag(np.square(STATIONARY_STD)),
-                )
+            self._updates[sensor](ukf, values)
 
         self.ticks.append(Tick(tick_time, ukf.x.copy(), ukf.P.copy(), *prediction))
         self.tick_time = tick_time
 
     def _try_start(self, tick_time: pd.Timestamp, readings: pd.DataFrame) -> None:
-        """Start the filter once two GPS fixes, close enough in time, are far
-        enough apart to give a heading."""
-        gps = readings.loc[readings["sensor"] == "gps_location", "values"]
+        """Start once two GPS fixes, close enough in time, are far enough apart
+        to give a heading."""
+        gps = readings.loc[readings["sensor"] == GPS, "values"]
         if gps.empty:
             return
-
         lat, lon = gps.iloc[-1]
         if self.origin is None:
             self.origin = (lat, lon)
-        xy = self._to_xy(lat, lon)
+        xy = np.array(to_local_xy(lat, lon, self.origin))
 
-        if (
-            self.first_fix is None
-            or tick_time - self.first_fix[0] > self.config.max_heading_time
-        ):
+        if self.first_fix is None or self._is_stale(self.first_fix[0], tick_time):
             self.first_fix = (tick_time, xy)
             return
+        if np.hypot(*(xy - self.first_fix[1])) >= self.config.min_heading_distance_m:
+            self._start(tick_time, xy)
 
+    def _is_stale(self, first_time: pd.Timestamp, tick_time: pd.Timestamp) -> bool:
+        """A first fix this old can't start the filter, so parked GPS drift doesn't."""
+        return tick_time - first_time > self.config.max_heading_time
+
+    def _start(self, tick_time: pd.Timestamp, xy: np.ndarray) -> None:
+        """Start the filter at xy, with heading and speed measured from the first fix."""
+        assert self.first_fix is not None
         first_time, first_xy = self.first_fix
         dx, dy = xy - first_xy
         distance = np.hypot(dx, dy)
-        if distance < self.config.min_heading_distance_m:
-            return
-
         speed = distance / (tick_time - first_time).total_seconds()
         x0 = np.array([xy[0], xy[1], speed, np.arctan2(dy, dx), 0.0, 0.0])
-        # Both fixes are noisy, so the heading between them is only good to
-        # about sqrt(2) * gps_std / distance radians
-        p0 = self.p0.copy()
-        p0[THETA, THETA] = 2 * self.sensors["gps_location"].noise_std ** 2 / distance**2
+
+        cfg = self.config
+        p0 = np.diag(cfg.p0)
+        # Both fixes are noisy, so heading is good to ~sqrt(2) * gps_std / distance
+        p0[THETA, THETA] = 2 * cfg.gps_std_m**2 / distance**2
 
         self.ukf = UnscentedKalmanFilter(
-            self.model,
-            x0,
-            p0,
-            alpha=self.config.alpha,
-            beta=self.config.beta,
-            kappa=self.config.kappa,
+            self.model, x0, p0, alpha=cfg.alpha, beta=cfg.beta, kappa=cfg.kappa
         )
         self.tick_time = tick_time
         self.first_fix = None
         self.ticks.append(Tick(tick_time, x0, p0.copy(), None, None, None))
 
-    def _measurement(
-        self, sensor: str, values: list[float]
-    ) -> tuple[np.ndarray, Callable[[np.ndarray], np.ndarray]]:
-        """A reading -> (z in the filter's units, h picking the state columns it measures)."""
-        if sensor == "gps_location":
-            return self._to_xy(*values), lambda s: s[:, [PX, PY]]
-        if sensor == "vcu_speed":
-            z = np.array([values[0] * UnitConversions.MPS_PER_MPH])
-            return z, lambda s: s[:, [V]]
-        if sensor == "vcu_imu_gyro":
-            # Gyro axes in mdps -> yaw rate about the car's up axis
-            yaw = np.dot(values, ImuMount.UP) * UnitConversions.RADPS_PER_MDPS
-            return np.array([yaw - ImuMount.YAW_BIAS_RADPS]), lambda s: s[:, [OMEGA]]
-        raise ValueError(f"No measurement model for sensor {sensor!r}.")
-
-    def _to_xy(self, lat: float, lon: float) -> np.ndarray:
-        """Latitude/longitude -> [x east, y north] meters from the origin. Fine at track scale."""
-        if self.origin is None:
-            raise RuntimeError("Origin not set.")
-        origin_lat, origin_lon = self.origin
-        x = (
-            (lon - origin_lon)
-            * UnitConversions.METERS_PER_DEGREE_LAT
-            * np.cos(np.radians(origin_lat))
+    def _update_gps(self, ukf: UnscentedKalmanFilter, values: list[float]) -> None:
+        assert self.origin is not None
+        lat, lon = values
+        _apply(
+            ukf,
+            np.array(to_local_xy(lat, lon, self.origin)),
+            _position,
+            self.config.gps_std_m,
         )
-        y = (lat - origin_lat) * UnitConversions.METERS_PER_DEGREE_LAT
-        return np.array([x, y])
+
+    def _update_speed(self, ukf: UnscentedKalmanFilter, values: list[float]) -> None:
+        """Apply a speed reading (mph); a near-zero one also holds the car parked."""
+        z = np.array([values[0] * MPS_PER_MPH])
+        _apply(ukf, z, _speed, self.config.speed_std_mps)
+        if abs(z[0]) < self.config.stationary_speed_mps:
+            _hold_parked(ukf)
+
+    def _update_gyro(self, ukf: UnscentedKalmanFilter, values: list[float]) -> None:
+        """Apply a gyro reading (mdps per axis) as a turn rate."""
+        z = np.array([_yaw_rate(values)])
+        if np.max(np.abs(values)) >= GYRO_CLIP_MDPS:
+            _update_clipped_gyro(ukf, z)
+        else:
+            _apply(ukf, z, _turn_rate, self.config.gyro_std_radps)
+
+
+def _apply(
+    ukf: UnscentedKalmanFilter,
+    z: np.ndarray,
+    h: Callable[[np.ndarray], np.ndarray],
+    noise_std: float,
+) -> None:
+    ukf.update(z, h, noise_std**2 * np.eye(len(z)))
+
+
+def _hold_parked(ukf: UnscentedKalmanFilter) -> None:
+    """Pull speed and turn rate to 0, so GPS jitter while parked isn't motion."""
+    ukf.update(np.zeros(2), _speed_and_turn_rate, np.diag(np.square(STATIONARY_STD)))
+
+
+def _yaw_rate(gyro_mdps: list[float]) -> float:
+    """Gyro axes (mdps) -> yaw rate about the car's up axis (rad/s), bias removed."""
+    yaw = np.dot(gyro_mdps, IMU_UP) * RADPS_PER_MDPS
+    return float(yaw - GYRO_YAW_BIAS_RADPS)
+
+
+def _update_clipped_gyro(ukf: UnscentedKalmanFilter, z: np.ndarray) -> None:
+    """A clipped reading only says the car turns at least this fast, so it can
+    pull the turn rate up toward it but never back down."""
+    turn_rate = ukf.x[OMEGA]
+    if np.sign(turn_rate) == np.sign(z[0]) and abs(turn_rate) >= abs(z[0]):
+        return
+    _apply(ukf, z, _turn_rate, GYRO_CLIPPED_STD_RADPS)

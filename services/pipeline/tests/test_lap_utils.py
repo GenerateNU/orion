@@ -1,11 +1,9 @@
 from datetime import datetime, timedelta
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from orion_pipeline.runner.run_context import RunContext
-from orion_pipeline.steps.lap_step.lap_constants import EARTH_RADIUS_M
 from orion_pipeline.steps.lap_step.lap_utils import (
     Gate,
     apply_min_lap_time,
@@ -15,7 +13,6 @@ from orion_pipeline.steps.lap_step.lap_utils import (
     find_first_revisit,
     find_gate,
     headings,
-    to_local_xy,
 )
 
 START = datetime(2026, 1, 1, 12, 0, 0)
@@ -23,7 +20,6 @@ START = datetime(2026, 1, 1, 12, 0, 0)
 GATE = Gate(x=0.0, y=0.0, heading_x=1.0, heading_y=0.0, half_width_m=5.0)
 # Lap tunables (lap_* fields) at their Settings values.
 CTX = RunContext(run_id="run-1")
-ONE_DEGREE_M = EARTH_RADIUS_M * np.pi / 180
 
 
 def at(seconds: float) -> datetime:
@@ -32,28 +28,6 @@ def at(seconds: float) -> datetime:
 
 def arrays(*values):
     return tuple(np.array(v, dtype=float) for v in values)
-
-
-def test_to_local_xy_first_point_is_origin():
-    x, y = to_local_xy(pd.Series([42.0]), pd.Series([-71.0]))
-    assert x.tolist() == pytest.approx([0.0])
-    assert y.tolist() == pytest.approx([0.0])
-
-
-def test_to_local_xy_north_and_east():
-    x, y = to_local_xy([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
-    assert x.tolist() == pytest.approx([0.0, 0.0, ONE_DEGREE_M])
-    assert y.tolist() == pytest.approx([0.0, ONE_DEGREE_M, 0.0])
-
-
-def test_to_local_xy_shrinks_east_with_latitude():
-    x, _ = to_local_xy([60.0, 60.0], [0.0, 1.0])
-    assert x[1] == pytest.approx(ONE_DEGREE_M * 0.5)
-
-
-def test_to_local_xy_empty():
-    x, y = to_local_xy([], [])
-    assert x.size == 0 and y.size == 0
 
 
 def test_headings_use_neighbors():
