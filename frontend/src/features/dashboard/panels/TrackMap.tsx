@@ -3,13 +3,21 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
-import { useRunPositions } from "@features/dashboard/data/useDashboardData";
-import { useHoverTimeSubscription } from "@features/dashboard/state/useDashboard";
+import { seriesColor } from "@components/charts/series";
+import { useLapMode, useLaps, useRunPositions } from "@features/dashboard/data/useDashboardData";
+import {
+  useActiveLap,
+  useHoverTimeSubscription,
+  useSelectedLaps,
+} from "@features/dashboard/state/useDashboard";
+import { lapSeries } from "@features/dashboard/utils/laps";
 import {
   anchorAt,
   distanceAt,
   gapPath,
   headingAt,
+  lapPercentAt,
+  lapPercentSpan,
   makeTrack,
   nearestSample,
   positionAt,
@@ -19,18 +27,20 @@ import {
 } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
-import { TrackVisualization, type DragMode } from "./TrackVisualization";
+import { TrackVisualization, type DragMode, type LapPath } from "./TrackVisualization";
 import {
   clampHalf,
   selectionWindow,
   useTrackSelection,
+  type LapScope,
   type TrackSelection,
 } from "./useTrackSelection";
 import styles from "./TrackMap.module.css";
 
 // Half the length of the lines across the track, in SVG units (longer side 100):
-// the start line, and the longer bars that are the window's resize handles.
-const TICK_HALF_LENGTH = 2.6;
+// the chequered start line (its squares scale with it, so it's also taller), and
+// the window's resize handles.
+const START_HALF_LENGTH = 4.2;
 const HANDLE_HALF_LENGTH = 3.4;
 // How close (screen px) a press must be to the road to move the car there.
 const ROAD_HIT_PX = 14;
@@ -65,6 +75,11 @@ function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
 // both sides of the car.
 // A drag only redraws the map; the window is committed (and other panels update)
 // on release.
+//
+// Lap mode (laps picked, see useLapMode): only the picked laps are drawn, each in
+// its lap strip color. The car and handles ride the active lap (the strip's
+// outlined one), and the window they set is a stretch of the lap in lap percent:
+// every picked lap highlights the same stretch, and the charts zoom to it.
 export function TrackMap() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const ghostRef = useRef<SVGCircleElement | null>(null);
@@ -85,7 +100,17 @@ export function TrackMap() {
         : null,
     [positions],
   );
-  const { selection, selectionRef, update, commit, applied } = useTrackSelection(track);
+  // Lap mode: the slider rides the active lap.
+  const lapMode = useLapMode();
+  const { laps } = useLaps();
+  const selectedLaps = useSelectedLaps();
+  const activeLap = useActiveLap();
+  const lapScope = useMemo((): LapScope | null => {
+    const lap = lapMode ? laps?.find((l) => l.id === activeLap) : undefined;
+    return lap && positions ? { lap, lapPercent: positions.lapPercent } : null;
+  }, [lapMode, laps, activeLap, positions]);
+
+  const { selection, selectionRef, update, commit, applied } = useTrackSelection(track, lapScope);
 
   // Static layers, once per track.
   const base = useMemo(() => {
@@ -93,13 +118,33 @@ export function TrackMap() {
     return {
       road: trackPath(track),
       gaps: gapPath(track),
-      start: tickAt(track, anchorAt(track, track.firstTime), TICK_HALF_LENGTH),
+      start: tickAt(track, anchorAt(track, track.firstTime), START_HALF_LENGTH),
     };
   }, [track]);
 
-  // Memoised per track, so drags (which re-render this component) don't
+  // Lap mode: START marks the start/finish line, where every lap is 0%: the start
+  // of lap 2 (lap 1 starts with the recording, before the first crossing).
+  const finishLine = useMemo(() => {
+    const secondLap = laps?.[1];
+    return track && lapScope && secondLap
+      ? tickAt(track, anchorAt(track, secondLap.window[0]), START_HALF_LENGTH)
+      : null;
+  }, [track, lapScope, laps]);
+
+  // Lap mode: GPS readings only for the picked laps, like the laps drawn.
+  const gpsWindows = useMemo(
+    () =>
+      lapScope && laps
+        ? laps.filter((lap) => selectedLaps.includes(lap.id)).map((lap) => lap.window)
+        : null,
+    [lapScope, laps, selectedLaps],
+  );
+  // Memoised per track (and picked laps), so drags (which re-render this component) don't
   // re-render it, and the GPS switch never re-renders this component at all.
-  const gpsLayer = useMemo(() => (track ? <GpsTraceLayer track={track} /> : null), [track]);
+  const gpsLayer = useMemo(
+    () => (track ? <GpsTraceLayer track={track} windows={gpsWindows} /> : null),
+    [track, gpsWindows],
+  );
 
   // The selection's layers, on every drag move.
   const shape = useMemo(() => {
@@ -124,6 +169,36 @@ export function TrackMap() {
       ] as const,
     };
   }, [track, selection]);
+
+  // Lap mode: the window as lap percent, live while the slider is dragged. None
+  // until a window is set: then each lap is drawn whole, at full strength.
+  const percentWindow = useMemo((): readonly [number, number] | null => {
+    if (!track || !selection || !lapScope || (!applied && !dragMode)) return null;
+    const [from, to] = selectionWindow(track, selection);
+    const a = lapPercentAt(track, lapScope.lap, from, lapScope.lapPercent);
+    const b = lapPercentAt(track, lapScope.lap, to, lapScope.lapPercent);
+    return a === null || b === null ? null : [Math.min(a, b), Math.max(a, b)];
+  }, [track, selection, lapScope, applied, dragMode]);
+
+  // Lap mode: each picked lap whole, and its stretch inside the window.
+  const lapPaths = useMemo((): LapPath[] => {
+    if (!track || !lapScope || !laps) return [];
+    const { lapPercent } = lapScope;
+    return laps
+      .filter((lap) => selectedLaps.includes(lap.id))
+      .flatMap((lap): LapPath[] => {
+        const whole = lapPercentSpan(track, lap, [0, 100], lapPercent) ?? lap.window;
+        const part = percentWindow ? lapPercentSpan(track, lap, percentWindow, lapPercent) : null;
+        return [
+          {
+            lapId: lap.id,
+            color: seriesColor(lapSeries(selectedLaps, lap.id)),
+            whole: windowPath(track, whole[0], whole[1]),
+            part: percentWindow ? (part ? windowPath(track, part[0], part[1]) : "") : null,
+          },
+        ];
+      });
+  }, [track, lapScope, laps, selectedLaps, percentWindow]);
 
   // Hover from other panels (charts) shows as a faint ghost marker. Moved
   // directly, not through React state, so the map doesn't re-render per frame.
@@ -200,6 +275,9 @@ export function TrackMap() {
         // (an out-lap or the pit lane too, however long ago it was driven).
         const hit = nearestSample(track, p.x, p.y, current.center, ROAD_HIT_PX * p.unitsPerPx);
         if (!hit) return;
+        // Lap mode: only the active lap's own road counts.
+        const lap = lapScope?.lap;
+        if (lap && (hit.time < lap.window[0] || hit.time > lap.window[1])) return;
         drag = { ...start, mode: "car", side: 1 };
         update({ ...current, center: hit.time });
       }
@@ -214,7 +292,7 @@ export function TrackMap() {
       dragRef.current = drag;
       setDragMode(drag.mode);
     },
-    [track, selectionRef, update],
+    [track, selectionRef, update, lapScope],
   );
 
   const handlePointerMove = useCallback(
@@ -266,7 +344,9 @@ export function TrackMap() {
         viewSize={track.viewSize}
         road={base.road}
         gaps={base.gaps}
-        start={base.start}
+        start={finishLine ?? base.start}
+        lapMode={lapScope !== null}
+        lapPaths={lapPaths}
         overlay={gpsLayer}
         window={shape.window}
         car={shape.car}

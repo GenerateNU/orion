@@ -22,8 +22,9 @@ const formatGap = (seconds: number) =>
   seconds < 60 ? `+${seconds.toFixed(2)}s` : `+${formatLapTime(seconds)}`;
 
 // Figma "Laps · lap strip": every lap in run order with arrows either side.
-//   click            only that lap (click it again: back to the whole run)
-//   shift/⌘-click    add or remove a lap to compare
+//   click            only that lap
+//   shift/⌘-click    add or remove a lap to compare (the last one can't be removed)
+// A lap is always picked: lap 1 when the dashboard opens with none in the URL.
 //   ‹ › or ← →       move the active lap (the last one clicked) to the previous /
 //                    next lap that isn't picked; the other picked laps stay
 export default function LapStrip() {
@@ -31,8 +32,18 @@ export default function LapStrip() {
   const { laps, lapsIsLoading, lapsError } = useLaps();
   const selected = useSelectedLaps();
   const active = useActiveLap();
-  const { selectLaps, setActiveLap } = useDashboardActions();
+  const { selectLaps, selectDefaultLap, setActiveLap } = useDashboardActions();
   const buttons = useRef(new Map<number, HTMLButtonElement>());
+
+  // Opened with no lap picked (e.g. from the Runs calendar): pick the first.
+  const firstLap = laps?.[0]?.id;
+  const noneSelected = selected.length === 0;
+  useEffect(() => {
+    if (noneSelected && firstLap !== undefined) {
+      selectDefaultLap(firstLap);
+      setActiveLap(firstLap);
+    }
+  }, [noneSelected, firstLap, selectDefaultLap, setActiveLap]);
 
   // Keep the active lap in view as the arrows walk it along the strip.
   useEffect(() => {
@@ -93,7 +104,7 @@ export default function LapStrip() {
         selected.includes(lapId) ? selected.filter((id) => id !== lapId) : [...selected, lapId],
       );
     } else {
-      selectLaps(selected.length === 1 && selected[0] === lapId ? [] : [lapId]);
+      selectLaps([lapId]);
     }
     setActiveLap(lapId);
   };

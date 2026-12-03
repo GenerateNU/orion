@@ -153,6 +153,9 @@ export const TimeSeriesChart = ({
           label,
           stroke: (chart: uPlot) => cssStyle(chart, `--data-series-${slot}`),
           width: 1.5,
+          // Joined series (e.g. compared laps) leave gaps at each other's x values;
+          // draw through them.
+          spanGaps: true,
         })),
       ],
       hooks: {

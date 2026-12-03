@@ -12,6 +12,7 @@ export const apiUrls = {
 
   // A run's data: raw readings from Penelope, then pipeline stage outputs
   sensorData: (runId: string) => `${run(runId)}/sensors/data`,
+  lapSensorData: (runId: string) => `${run(runId)}/laps/sensors/data`,
   lapSummary: (runId: string) => `${run(runId)}/laps/summary`,
   state: (runId: string) => `${run(runId)}/state`,
   laps: (runId: string) => `${run(runId)}/laps`,

@@ -1,13 +1,21 @@
 import { useCallback, useMemo } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import type { MetricsResponse } from "@schemas/metrics.schema";
-import type { SensorDataResponse, SensorSeries } from "@schemas/sensor.schema";
+import type {
+  LapSensorDataResponse,
+  SensorDataResponse,
+  SensorSeries,
+} from "@schemas/sensor.schema";
 import type { StateDataResponse } from "@schemas/state.schema";
 import { useMetrics } from "@hooks/useMetrics";
-import { useSensorData } from "@hooks/useSensors";
+import { useLapSensorData, useSensorData } from "@hooks/useSensors";
 import { useStateEstimation } from "@hooks/useStateEstimation";
-import { useCommittedWindow, useDashboardRun } from "@features/dashboard/state/useDashboard";
-import { lapsFromMetrics, type Lap } from "@features/dashboard/utils/laps";
+import {
+  useCommittedWindow,
+  useDashboardRun,
+  useSelectedLaps,
+} from "@features/dashboard/state/useDashboard";
+import { lapsFromMetrics, MIN_LAPS_TO_COMPARE, type Lap } from "@features/dashboard/utils/laps";
 import { snapWindow, toIsoRange, type TimeWindow } from "@features/dashboard/utils/time";
 
 // The data panels draw, for the opened run. Each hook wraps an API hook from
@@ -60,6 +68,16 @@ export const useLaps = () => {
   return { laps: metrics, lapsIsLoading: metricsIsLoading, lapsError: metricsError };
 };
 
+// Lap mode: laps are picked and the run has lap percents (3+ laps). The track map
+// then draws only the picked laps, its slider sets a lap percent window (?p=), and
+// the charts plot each picked lap against lap percent. Otherwise everything shows
+// the run over time.
+export const useLapMode = (): boolean => {
+  const { laps } = useLaps();
+  const selectedLaps = useSelectedLaps();
+  return selectedLaps.length > 0 && (laps?.length ?? 0) >= MIN_LAPS_TO_COMPARE;
+};
+
 export type RunPositions = {
   // The run's start in epoch ms: RunTime = time[i] - startMs.
   startMs: number;
@@ -67,6 +85,9 @@ export type RunPositions = {
   time: Float64Array;
   // [latitude, longitude], same length as `time`.
   positions: [number, number][];
+  // Lap percent (0-100) of each position, same length as `time`; null off track
+  // or when the run has no lap percents.
+  lapPercent: (number | null)[];
 };
 
 export const useRunPositions = (scope: DataScope) => {
@@ -83,6 +104,7 @@ export const useRunPositions = (scope: DataScope) => {
       startMs,
       time: data.time,
       positions: data.positions,
+      lapPercent: data.lap_percent,
     }),
     [startMs],
   );
@@ -131,5 +153,53 @@ export const useSensorTrace = (sensors: readonly string[], scope: DataScope) => 
     traceIsLoading: sensorDataIsLoading,
     traceIsPlaceholderData: sensorDataIsPlaceholderData,
     traceError: sensorDataError,
+  };
+};
+
+// One lap's readings of a sensor by lap percent: `values[i]` at `percent[i]`,
+// ascending. Readings with no value are left out.
+export type LapTrace = {
+  lapId: number;
+  percent: number[];
+  values: number[];
+};
+
+// Each of `lapIds`' readings of `sensor` (its first value) by lap percent, for
+// comparing laps. Keep `lapIds` stable (the URL's list, or a memo).
+export const useLapSensorTraces = (sensor: string, lapIds: readonly number[]) => {
+  const { runId } = useDashboardRun();
+  const range = useMemo(() => ({ sensors: [sensor], lap_ids: [...lapIds] }), [sensor, lapIds]);
+  const select = useCallback(
+    (data: LapSensorDataResponse): LapTrace[] =>
+      data.flatMap((response): LapTrace[] => {
+        const series = response.series[sensor];
+        if (!series) return [];
+        const points = series.values
+          .map((value, i) => [series.lap_percent[i], value[0]] as const)
+          .filter(
+            (point): point is readonly [number, number] => point[0] != null && point[1] != null,
+          )
+          .sort((a, b) => a[0] - b[0]);
+        return [
+          {
+            lapId: response.lap_id,
+            percent: points.map((p) => p[0]),
+            values: points.map((p) => p[1]),
+          },
+        ];
+      }),
+    [sensor],
+  );
+  const {
+    lapSensorData,
+    lapSensorDataIsLoading,
+    lapSensorDataIsPlaceholderData,
+    lapSensorDataError,
+  } = useLapSensorData(runId, range, { select, placeholderData: keepPreviousData });
+  return {
+    traces: lapSensorData,
+    tracesIsLoading: lapSensorDataIsLoading,
+    tracesIsPlaceholderData: lapSensorDataIsPlaceholderData,
+    tracesError: lapSensorDataError,
   };
 };

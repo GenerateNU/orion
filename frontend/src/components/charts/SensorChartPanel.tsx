@@ -8,18 +8,22 @@ import IconButton from "@components/ui/IconButton";
 import Menu, { MenuItem, MenuSeparator } from "@components/ui/Menu";
 import Select from "@components/ui/Select";
 import { useSensors } from "@hooks/useSensors";
+import { useLapMode } from "@features/dashboard/data/useDashboardData";
 import { useGraphViews } from "@features/dashboard/state/graphViews";
 import { useGraphTabsSync } from "@features/dashboard/state/useGraphTabsSync";
 import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
 import {
   useDashboardActions,
   useGraphView,
+  usePercentWindow,
+  useSelectedLaps,
   useVisibleWindow,
 } from "@features/dashboard/state/useDashboard";
 import { cx } from "@utils/classNames";
 import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
 import PlotCard from "./PlotCard";
+import LapSensorChart from "./LapSensorChart";
 import SensorChart from "./SensorChart";
 
 // The right pane: tabs of graphs (state/graphViews.ts), each a channel over time in
@@ -36,8 +40,12 @@ export default function SensorChartsPanel({ height = 176 }: { height?: number })
   const { isLoading, loadError, saveError } = useGraphTabsSync();
   const views = useGraphViews();
   const view = useGraphView();
-  const { setGraphView, resetWindow } = useDashboardActions();
+  const { setGraphView, resetWindow, resetPercentWindow } = useDashboardActions();
   const visibleWindow = useVisibleWindow();
+  const percentWindow = usePercentWindow();
+  // Lap mode zooms in lap percent instead of time.
+  const lapMode = useLapMode();
+  const zoomed = lapMode ? percentWindow : visibleWindow;
   const { sensors, sensorsError } = useSensors();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -125,8 +133,12 @@ export default function SensorChartsPanel({ height = 176 }: { height?: number })
         </div>
 
         <div className={styles.tools}>
-          {visibleWindow && (
-            <button type="button" className={styles.textButton} onClick={() => resetWindow()}>
+          {zoomed && (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => (lapMode ? resetPercentWindow() : resetWindow())}
+            >
               Reset zoom
             </button>
           )}
@@ -295,7 +307,7 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
       {missing ? (
         <EmptyState message={`Channel "${graph.channel}" isn't available. Pick another.`} />
       ) : (
-        <SensorChart name={graph.channel} unit={unit} height={height} />
+        <GraphChart name={graph.channel} unit={unit} height={height} />
       )}
     </PlotCard>
   );
@@ -349,5 +361,16 @@ function SensorPicker({
         ))}
       </datalist>
     </>
+  );
+}
+
+// The picked laps by lap percent in lap mode, else the run over time.
+function GraphChart({ name, unit, height }: { name: string; unit: string; height: number }) {
+  const lapMode = useLapMode();
+  const selectedLaps = useSelectedLaps();
+  return lapMode ? (
+    <LapSensorChart name={name} unit={unit} height={height} lapIds={selectedLaps} />
+  ) : (
+    <SensorChart name={name} unit={unit} height={height} />
   );
 }

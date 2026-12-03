@@ -22,7 +22,8 @@
   --track-window: var(--accent-red);
   --track-handle: var(--text-primary);
   --track-start: var(--data-start-finish);
-  --track-gps: var(--status-info);
+  /* Orion red, the brand accent (Figma accent/red). */
+  --track-gps: var(--accent-red);
 
   flex: 1;
   min-height: 0;
@@ -92,6 +93,31 @@
   fill: var(--text-muted);
   font-size: 2.4px;
   dominant-baseline: middle;
+}
+
+/* Lap mode: each picked lap in its lap color (set inline as the group's stroke),
+   drawn like the road; its stretch inside the window drawn like the red window. */
+.lap path {
+  fill: none;
+  pointer-events: none;
+}
+
+.lapLine {
+  stroke-width: 3;
+}
+
+/* With a window set, the rest of the lap steps back. */
+.lapFaded {
+  opacity: 0.35;
+}
+
+.lapGlow {
+  stroke-width: 14;
+  opacity: 0.22;
+}
+
+.lapPart {
+  stroke-width: 4;
 }
 
 /* The selected window. */
@@ -195,18 +221,27 @@
   pointer-events: none;
 }
 
-.start line {
-  stroke: var(--track-start);
-  stroke-width: 2;
+/* The start line: a chequered strip (TrackVisualization StartLine), squares in
+   the text and page colours like Figma's S/F flag. */
+.checker path {
+  stroke: none;
+  pointer-events: none;
 }
 
+.checkerLight {
+  fill: var(--text-primary);
+}
+
+.checkerDark {
+  fill: var(--bg-canvas);
+}
+
+/* Beside the start line; its anchor and baseline are set per map (startLabel). */
 .start text {
   fill: var(--track-start);
   font-size: 2.4px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  text-anchor: middle;
-  dominant-baseline: middle;
   pointer-events: none;
 }
 
