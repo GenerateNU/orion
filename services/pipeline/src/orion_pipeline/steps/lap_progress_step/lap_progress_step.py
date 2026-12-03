@@ -58,17 +58,18 @@ class LapProgressStep(PipelineStep):
             ctx: The job being run.
 
         Returns:
-            One `lap_progress` row per position. Empty if the run has fewer than
-            3 laps, since then there's no complete lap to measure along.
+            One `lap_progress` row per position. All 0% if the car never drove
+            more than a few meters, since then there's no lap to measure along.
         """
         x, y = to_local_xy(df["lattitude"], df["longitude"])
         lap_ids = df["lap_id"].to_numpy(dtype=np.int64)
 
-        ideal = build_ideal_lap(x, y, lap_ids)
+        ideal = build_ideal_lap(x, y, lap_ids, df["time"])
         if ideal is None:
-            return pd.DataFrame()
-        s = distance_along(ideal, x, y)
-        percent = lap_percents(s, df["time"], lap_ids, ideal.length_m)
+            percent = np.zeros(len(df))
+        else:
+            s = distance_along(ideal, x, y)
+            percent = lap_percents(s, df["time"], lap_ids, ideal.length_m)
 
         return pd.DataFrame(
             {
