@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from orion_pipeline.steps.state_estimation.state import STATE_SIZE, THETA, wrap_angle
-from orion_pipeline.steps.state_estimation.ukf_step import Tick
+from orion_pipeline.steps.state_estimation.ukf_runner import Tick
 
 
 def _is_startup(tick: Tick) -> bool:

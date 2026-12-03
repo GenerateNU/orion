@@ -69,16 +69,18 @@ class CTRAModel(PhysicsModel):
         """Process noise Q for a step of dt seconds, shape (STATE_SIZE, STATE_SIZE).
 
         The model assumes acceleration and turn rate stay constant, but really
-        they drift. Two model_params set how fast:
+        they drift. Three model_params set how fast:
 
         - sigma_jerk (m/s^3, default 15.0): acceleration drift, adding doubt to speed.
         - sigma_alpha (rad/s^2, default 0.5): turn rate drift, adding doubt to heading.
+        - sigma_pos (m/sqrt(s), default 4.0): position drift the motion doesn't
+          explain, e.g. while a bad speed reading holds the car still. Without
+          it a big GPS correction can only arrive through speed and acceleration,
+          which spiked speed past 100 m/s on run a0aed523.
 
-        Defaults were picked by sweeping both over recorded runs; alpha >= 2
-        made the covariance lose positive definiteness.
-
-        Position (PX, PY) gets no direct noise. It becomes uncertain indirectly,
-        because errors in speed and heading carry into position.
+        Defaults were picked by sweeping each over recorded runs; alpha >= 2
+        made the covariance lose positive definiteness, and sigma_pos above ~4
+        made the track follow GPS jitter.
         """
         params = self.config.model_params
         q = np.zeros((STATE_SIZE, STATE_SIZE))
@@ -90,5 +92,6 @@ class CTRAModel(PhysicsModel):
             q[integrated, integrated] = var * dt**3 / 3
             q[integrated, rate] = q[rate, integrated] = var * dt**2 / 2
             q[rate, rate] = var * dt
+        q[PX, PX] = q[PY, PY] = params.get("sigma_pos", 4.0) ** 2 * dt
 
         return q

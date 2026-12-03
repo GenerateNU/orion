@@ -8,14 +8,14 @@ from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.base_step import PipelineStep
 from orion_pipeline.steps.state_estimation.state import PX, PY
 from orion_pipeline.steps.state_estimation.state_model_config import UnitConversions
-from orion_pipeline.steps.state_estimation.ukf_step import UKFStep
+from orion_pipeline.steps.state_estimation.ukf_runner import UKFRunner
 from orion_pipeline.steps.state_estimation.urts_smoother import URTS
 from orion_pipeline.steps.step_registry import register_step
 
 
 @register_step
 class StateStep(PipelineStep):
-    """Run UKFStep over cleaned sensor data, smooth it with URTS, and write the
+    """Run UKFRunner over cleaned sensor data, smooth it with URTS, and write the
     smoothed positions.
     DB TABLES: FROM Orion[cleaned_data] -> TO Orion[estimated_car_state]
 
@@ -31,7 +31,7 @@ class StateStep(PipelineStep):
     def _forward_pass(self, ctx: RunContext) -> pd.DataFrame:
         """Run the UKF over the run's cleaned readings, read in one go. Returns
         its output as a frame with the run's origin."""
-        ukf = UKFStep()
+        ukf = UKFRunner()
         query = select_cleaned_readings(ctx.run_id, ukf.sensors.keys())
         readings = self.reader.read_frame(
             query.order_by(None).order_by("time", "sensor")

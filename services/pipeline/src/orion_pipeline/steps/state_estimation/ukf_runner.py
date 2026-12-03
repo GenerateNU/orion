@@ -11,6 +11,7 @@ from orion_pipeline.steps.state_estimation.kalman_filter import UnscentedKalmanF
 from orion_pipeline.steps.state_estimation.physics_model import PhysicsModel
 from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
 from orion_pipeline.steps.state_estimation.state_model_config import (
+    GYRO_CLIPPED_STD_RADPS,
     STATIONARY_STD,
     ImuMount,
     PhysicsModelConfig,
@@ -41,7 +42,7 @@ class Tick:
     cross_cov: np.ndarray | None
 
 
-class UKFStep:
+class UKFRunner:
     """Forward UKF pass over time-ordered [time, sensor, values] readings on a 10ms grid.
 
     Not a pipeline step: no DB, runner or step base class, so it can be used and
@@ -125,7 +126,18 @@ class UKFStep:
         for sensor, values in readings:
             z, h = self._measurement(sensor, values)
             s = self.sensors[sensor]
-            R = s.noise_std**2 * np.eye(len(z))
+            noise_std = s.noise_std
+            if (
+                sensor == "vcu_imu_gyro"
+                and np.max(np.abs(values)) >= ImuMount.CLIP_MDPS
+            ):
+                # Clipped: the true rate is at least the reading, so it only
+                # pulls the turn rate up toward it, never back down
+                turn_rate = ukf.x[OMEGA]
+                if np.sign(turn_rate) == np.sign(z[0]) and abs(turn_rate) >= abs(z[0]):
+                    continue
+                noise_std = GYRO_CLIPPED_STD_RADPS
+            R = noise_std**2 * np.eye(len(z))
             gate = s.gate_confidence and gate_threshold(s.gate_confidence, len(z))
             ukf.update(z, h, R, gate)
             if sensor == "vcu_speed" and abs(z[0]) < self.config.stationary_speed_mps:

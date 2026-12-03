@@ -12,7 +12,7 @@ from orion_pipeline.steps.state_estimation.state_model_config import (
     SPEED_STD_MPS,
     UKFConfig,
 )
-from orion_pipeline.steps.state_estimation.ukf_step import UKFStep
+from orion_pipeline.steps.state_estimation.ukf_runner import UKFRunner
 from orion_pipeline.steps.state_estimation.urts_smoother import URTS
 
 # Noise std per sensor, in the filter's units. Defaults: 1.5 m, 0.5 m/s, 0.05 rad/s
@@ -67,7 +67,7 @@ def split_holdout(
 
 
 def score(train: pd.DataFrame, held: pd.DataFrame, cfg: UKFConfig) -> float:
-    ukf = UKFStep(cfg)
+    ukf = UKFRunner(cfg)
     ticks = ukf.push(train) + ukf.flush()
     if not ticks:
         return float("nan")

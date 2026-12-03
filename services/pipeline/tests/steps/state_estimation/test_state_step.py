@@ -6,7 +6,7 @@ import pandas as pd
 from orion_core.models.orion import EstimatedCarState
 from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.state_estimation.state_step import StateStep
-from orion_pipeline.steps.state_estimation.ukf_step import Tick
+from orion_pipeline.steps.state_estimation.ukf_runner import Tick
 
 T0 = pd.Timestamp("2026-01-01")
 

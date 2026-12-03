@@ -32,8 +32,11 @@ def speed(states):
 
 @pytest.fixture
 def model() -> CTRAModel:
+    # The fake car follows CTRA exactly, so there's no unexplained position drift
     return CTRAModel(
-        PhysicsModelConfig("ctra", {"sigma_jerk": 1.0, "sigma_alpha": 0.1})
+        PhysicsModelConfig(
+            "ctra", {"sigma_jerk": 1.0, "sigma_alpha": 0.1, "sigma_pos": 0.0}
+        )
     )
 
 
@@ -132,3 +135,15 @@ def test_turn_after_driving_straight(model):
     assert errors[1000:1300].max() < 5.0  # doesn't get lost turning in
     assert np.median(errors[1500:]) < 2.0  # settles back onto the path
     assert np.median(est[1250:1350, OMEGA]) > 0.25  # has noticed the turn by ~3 s
+
+
+def test_covariance_that_lost_definiteness_is_repaired(model):
+    # Rounding can leave a tiny negative eigenvalue; that used to fail the run
+    P = P0.copy()
+    P[THETA, THETA] = -1e-12
+    ukf = UnscentedKalmanFilter(model, make_state(v=15.0), P)
+
+    ukf.predict(DT)
+
+    assert np.all(np.isfinite(ukf.P))
+    assert np.linalg.eigvalsh(ukf.P).min() > 0

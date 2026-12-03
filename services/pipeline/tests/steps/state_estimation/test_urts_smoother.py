@@ -7,7 +7,7 @@ import pytest
 
 from orion_pipeline.steps.state_estimation.state import PX, PY, STATE_SIZE, THETA
 from orion_pipeline.steps.state_estimation.state_model_config import UnitConversions
-from orion_pipeline.steps.state_estimation.ukf_step import Tick, UKFStep
+from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 from orion_pipeline.steps.state_estimation.urts_smoother import URTS, ForwardPass
 
 S = STATE_SIZE
@@ -175,7 +175,7 @@ def rmse(xs: np.ndarray, truth: np.ndarray) -> float:
 
 def test_smoothing_beats_filtering_against_known_truth() -> None:
     rows, truth = drive(0, 20_000, np.random.default_rng(1))
-    ukf = UKFStep()
+    ukf = UKFRunner()
     ticks = ukf.push(to_frame(rows)) + ukf.flush()
     assert ukf.origin is not None
 
@@ -201,7 +201,7 @@ def test_urts_class_on_ukf_output_with_a_restart() -> None:
     first, _ = drive(0, 8_000, rng)
     # A 3 s silence is past max_gap (1 s), so the filter restarts afterwards
     second, _ = drive(11_000, 19_000, rng)
-    ukf = UKFStep()
+    ukf = UKFRunner()
     ticks = ukf.push(to_frame(first + second)) + ukf.flush()
 
     startups = [i for i, t in enumerate(ticks) if t.x_pred is None]

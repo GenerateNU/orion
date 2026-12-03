@@ -18,6 +18,9 @@ GPS_STD_M = 3.4
 SPEED_STD_MPS = 2.0
 # Yaw rate noise while driving (vibration), measured from recorded runs
 GYRO_STD_RADPS = 0.5
+# Noise for a clipped gyro reading, applied only when it pulls the turn rate up
+# toward the clip.
+GYRO_CLIPPED_STD_RADPS = 0.1
 # Zero-speed update while parked: how tightly [speed m/s, turn rate rad/s] are
 # held at 0
 STATIONARY_STD = (0.05, 0.01)
@@ -35,6 +38,10 @@ class ImuMount:
 
     UP = np.array([-0.859, -0.037, 0.511])
     YAW_BIAS_RADPS = 0.0075
+    # The logged gyro saturates at +-8192 mdps (8.2 deg/s) per axis, well under
+    # the car's cornering yaw rates. A reading with any axis this high only says
+    # the car turns at least that fast, in that direction.
+    CLIP_MDPS = 8191.0
 
 
 class PhysicsModelConfig:
@@ -80,8 +87,8 @@ class UKFConfig:
         The heading entry is replaced at startup by the uncertainty the two
         fixes actually give: 2 * gps_std^2 / distance^2.
     alpha, beta, kappa: unscented transform parameters.
-    physics: model name and params, looked up in ukf_step.PHYSICS_MODELS.
-    sensors: sensor name -> noise and gate; UKFStep._measurement must know each name.
+    physics: model name and params, looked up in ukf_runner.PHYSICS_MODELS.
+    sensors: sensor name -> noise and gate; UKFRunner._measurement must know each name.
     """
 
     tick: pd.Timedelta = pd.Timedelta("10ms")
@@ -97,7 +104,8 @@ class UKFConfig:
         0.5**2,
         2.0**2,
     )
-    alpha: float = 0.5
+
+    alpha: float = 1.0
     beta: float = 2.0
     kappa: float = 0.0
     physics: PhysicsModelConfig = field(
@@ -105,12 +113,8 @@ class UKFConfig:
     )
     sensors: Mapping[str, SensorConfig] = field(
         default_factory=lambda: {
-            # Ungated: a gated GPS locks the filter out once it drifts, and GPS
-            # is the only thing that can pull it back.
             "gps_location": SensorConfig(GPS_STD_M, gate_confidence=None),
-            # Ungated too: a gate locked speed out the same way it did GPS
             "vcu_speed": SensorConfig(SPEED_STD_MPS, gate_confidence=None),
-            # Ungated like GPS: it's the only direct look at turn rate
             "vcu_imu_gyro": SensorConfig(GYRO_STD_RADPS, gate_confidence=None),
         }
     )

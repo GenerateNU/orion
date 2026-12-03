@@ -5,6 +5,9 @@ import numpy as np
 from orion_pipeline.steps.state_estimation.physics_model import PhysicsModel
 from orion_pipeline.steps.state_estimation.state import THETA, wrap_angle
 
+# Floor for P's eigenvalues when repairing a covariance that lost definiteness
+MIN_EIGENVALUE = 1e-9
+
 
 class UnscentedKalmanFilter:
     """Unscented Kalman filter over the car's state (layout in state.py).
@@ -99,8 +102,18 @@ class UnscentedKalmanFilter:
         return True
 
     def _sigma_points(self) -> np.ndarray:
-        """2n + 1 points around x: x, then x +/- each column of chol(c P)."""
-        L = np.linalg.cholesky(self.c * self.P)
+        """2n + 1 points around x: x, then x +/- each column of chol(c P).
+
+        If rounding has left P not quite positive definite, its eigenvalues are
+        clamped to a small positive floor first, instead of failing the run.
+        """
+        try:
+            L = np.linalg.cholesky(self.c * self.P)
+        except np.linalg.LinAlgError:
+            eigenvalues, eigenvectors = np.linalg.eigh((self.P + self.P.T) / 2)
+            eigenvalues = np.clip(eigenvalues, MIN_EIGENVALUE, None)
+            self.P = eigenvectors @ np.diag(eigenvalues) @ eigenvectors.T
+            L = np.linalg.cholesky(self.c * self.P)
         sigmas = np.vstack([self.x, self.x + L.T, self.x - L.T])
         sigmas[:, THETA] = wrap_angle(sigmas[:, THETA])
         return sigmas
