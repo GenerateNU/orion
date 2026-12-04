@@ -38,3 +38,19 @@ def to_lat_lon(
         np.asarray(x) / (EARTH_RADIUS_M * np.cos(np.radians(origin_lat)))
     )
     return lat, lon
+
+
+def headings(x: FloatArray, y: FloatArray) -> tuple[FloatArray, FloatArray]:
+    """Unit direction of travel at each point, from its neighbors; (0, 0) when stopped."""
+    if len(x) < 2:
+        return np.zeros(len(x)), np.zeros(len(y))
+    dx, dy = np.gradient(x), np.gradient(y)
+    length = np.hypot(dx, dy)
+    safe_length = np.where(length > 0, length, 1.0)
+    return dx / safe_length, dy / safe_length
+
+
+def distance_driven(x: FloatArray, y: FloatArray) -> FloatArray:
+    """Total distance driven up to each point, in meters. 0 at the first point."""
+    steps_m = np.hypot(np.diff(x), np.diff(y))
+    return np.concatenate(([0.0], np.cumsum(steps_m)))[: len(x)]

@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 
 from orion_core.queries.orion_queries import select_cleaned_readings
-from orion_pipeline.clients.base_client import BaseClient
 from orion_pipeline.clients.oriondb_client import OrionDBClient
 from orion_pipeline.geo import to_lat_lon
 from orion_pipeline.runner.run_context import RunContext
@@ -21,46 +20,47 @@ from orion_pipeline.steps.step_registry import register_step
 
 @register_step
 class StateStep(PipelineStep):
-    """Filter the cleaned GPS, speed and gyro readings with the UKF, smooth them,
-    and write the smoothed positions.
-    DB TABLES: FROM Orion[cleaned_data] -> TO Orion[estimated_car_state]
-    """
+    """Orion[cleaned_data] -> Orion[estimated_car_state]: UKF + smoother positions."""
 
     name = "state_step"
     depends_on = ("clean_step",)
     reads_from = "oriondb"
     output_table = "estimated_car_state"
 
+    reader: OrionDBClient
+
     def __init__(
-        self, reader: BaseClient, writer: OrionDBClient, config: UKFConfig | None = None
+        self,
+        reader: OrionDBClient,
+        writer: OrionDBClient,
+        config: UKFConfig | None = None,
     ) -> None:
         super().__init__(reader, writer)
         self.config = config or UKFConfig()
 
     def extract(self, ctx: RunContext) -> Iterator[pd.DataFrame]:
-        """The run's readings as one page, since smoothing needs the whole run."""
+        # Smoothing needs the whole run, so it's read as one page.
         query = select_cleaned_readings(ctx.run_id, SENSORS)
-        readings = self.reader.read_frame(
-            query.order_by(None).order_by("time", "sensor")
-        )
-        if not readings.empty:
-            yield readings
+        return self._read_whole_run(query.order_by(None).order_by("time", "sensor"))
 
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
-        """Readings -> smoothed estimated_car_state rows."""
+        estimate = self._estimate_positions(df)
+        if estimate is None:
+            return pd.DataFrame(columns=["run_id", "time", "lattitude", "longitude"])
+        times, lat, lon = estimate
+        return pd.DataFrame(
+            {"run_id": ctx.run_id, "time": times, "lattitude": lat, "longitude": lon}
+        )
+
+    def _estimate_positions(
+        self, df: pd.DataFrame
+    ) -> tuple[list[pd.Timestamp], np.ndarray, np.ndarray] | None:
+        """Filter and smooth the readings into (times, lat, lon), or None if it never started."""
         ukf = UKFRunner(self.config)
         ticks = ukf.push(df) + ukf.flush()
         if not ticks:
-            return pd.DataFrame(columns=["run_id", "time", "lattitude", "longitude"])
+            return None
         assert ukf.origin is not None  # set by the first GPS fix
-
         states = np.array(smooth(ticks))
         lat, lon = to_lat_lon(states[:, PX], states[:, PY], ukf.origin)
-        return pd.DataFrame(
-            {
-                "run_id": ctx.run_id,
-                "time": [t.time for t in ticks],
-                "lattitude": lat,
-                "longitude": lon,
-            }
-        )
+        return [t.time for t in ticks], lat, lon

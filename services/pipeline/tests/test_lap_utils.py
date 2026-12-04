@@ -3,16 +3,15 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
+from orion_pipeline.geo import distance_driven, headings
 from orion_pipeline.steps.lap_step.lap_step import LapConfig
 from orion_pipeline.steps.lap_step.lap_utils import (
     Gate,
     apply_min_lap_time,
     build_lap_rows,
-    distance_driven,
     find_crossings,
     find_first_revisit,
     find_gate,
-    headings,
 )
 
 START = datetime(2026, 1, 1, 12, 0, 0)

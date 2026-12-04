@@ -10,41 +10,18 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from orion_pipeline.geo import FloatArray
+from orion_pipeline.geo import FloatArray, distance_driven, headings
 
 
 @dataclass(frozen=True)
 class Gate:
-    """The start/finish line: a segment through (x, y), perpendicular to the heading.
-
-    The heading is the unit direction the car drives through the gate, so a
-    point is past the gate when it is ahead of (x, y) along the heading.
-    """
+    """Start/finish line through (x, y), perpendicular to the unit heading driven through it."""
 
     x: float
     y: float
     heading_x: float
     heading_y: float
     half_width_m: float
-
-
-def headings(x: FloatArray, y: FloatArray) -> tuple[FloatArray, FloatArray]:
-    """Unit direction of travel at each point, from its neighbors.
-
-    (0, 0) where the car isn't moving.
-    """
-    if len(x) < 2:
-        return np.zeros(len(x)), np.zeros(len(y))
-    dx, dy = np.gradient(x), np.gradient(y)
-    length = np.hypot(dx, dy)
-    safe_length = np.where(length > 0, length, 1.0)
-    return dx / safe_length, dy / safe_length
-
-
-def distance_driven(x: FloatArray, y: FloatArray) -> FloatArray:
-    """Total distance driven up to each point, in meters. 0 at the first point."""
-    steps_m = np.hypot(np.diff(x), np.diff(y))
-    return np.concatenate(([0.0], np.cumsum(steps_m)))[: len(x)]
 
 
 def find_first_revisit(
@@ -56,13 +33,7 @@ def find_first_revisit(
     min_revisit_time_s: float,
     min_revisit_distance_m: float,
 ) -> int | None:
-    """Index of the first earlier point the car drives back over while moving, or None.
-
-    Each point Q, in time order, is checked against the points P before it
-    that are at least `min_revisit_time_s` and `min_revisit_distance_m` back.
-    The first Q with a moving P inside its hitbox wins, and the P closest to
-    Q is returned.
-    """
+    """Index of the first earlier point the car drives back over while moving, or None."""
     distance_m = distance_driven(x, y)
     moving = np.hypot(*headings(x, y)) > 0
 
@@ -95,10 +66,7 @@ def find_gate(
     min_revisit_distance_m: float,
     half_width_m: float,
 ) -> Gate | None:
-    """The gate at the run's first revisit, or None if the car never revisits a spot.
-
-    Only every `sample_every`-th point is searched, to keep the search fast.
-    """
+    """The gate at the run's first revisit (searching every Nth point), or None."""
     sampled = slice(None, None, sample_every)
     xs, ys = x[sampled], y[sampled]
     p = find_first_revisit(
@@ -140,11 +108,7 @@ def find_crossings(x: FloatArray, y: FloatArray, gate: Gate) -> NDArray[np.intp]
 def apply_min_lap_time(
     start_time: datetime, crossing_times: list[datetime], min_lap_time_s: float
 ) -> list[datetime]:
-    """Drop crossings less than `min_lap_time_s` after the previous lap boundary.
-
-    The first boundary is `start_time`, so a crossing right after the run
-    starts is dropped too. Dropped crossings don't become boundaries.
-    """
+    """Drop crossings less than `min_lap_time_s` after the previous kept one (or the start)."""
     kept: list[datetime] = []
     last_boundary = start_time
     for crossing in crossing_times:
@@ -160,11 +124,7 @@ def build_lap_rows(
     end_time: datetime,
     crossing_times: list[datetime],
 ) -> pd.DataFrame:
-    """One lap per crossing, numbered from 1, plus a last lap ending at `end_time`.
-
-    Lap 1 starts at `start_time`. If the last crossing is `end_time`, no
-    empty lap is added after it.
-    """
+    """One lap per crossing, numbered from 1, plus a last lap ending at `end_time`."""
     lap_ends = list(crossing_times)
     if not lap_ends or lap_ends[-1] != end_time:
         lap_ends.append(end_time)
