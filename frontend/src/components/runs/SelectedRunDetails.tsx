@@ -6,7 +6,7 @@ import Button, { ButtonLink } from "@components/ui/Button";
 import IconButton from "@components/ui/IconButton";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
-import { runName } from "@utils/calendar";
+import { defaultRunName, runName } from "@utils/calendar";
 import { formatDuration, formatLapTime } from "@utils/format";
 import type { RunRow } from "@utils/runRows";
 import styles from "./SelectedRunDetails.module.css";
@@ -45,7 +45,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
             <RunNameEditor
               runId={row.runId}
               name={row.name}
-              variant="inline"
+              defaultName={defaultRunName(row)}
               onDone={() => setIsRenaming(false)}
             />
           </div>

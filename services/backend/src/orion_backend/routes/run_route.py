@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from orion_backend.core.database import get_optional_penelope_db, get_orion_db
+from orion_backend.core.database import OrionDb, get_optional_penelope_db
 from orion_backend.core.openapi import error_responses
 from orion_backend.schemas.run_schema import (
     RunLapSummaryResponse,
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/runs", tags=["runs"])
 
 
 def get_run_service(
-    db: AsyncSession = Depends(get_orion_db),
+    db: OrionDb,
     penelope_db: AsyncSession | None = Depends(get_optional_penelope_db),
 ) -> RunService:
     return RunService(db, penelope_db)

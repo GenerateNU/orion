@@ -1,22 +1,13 @@
-/* The name field takes the row; Save/Cancel sit beside it, aligned to the field
-   (not the error text under it). */
+/* The name field, alone: Enter saves, Escape or clicking away cancels. */
 .form {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* variant="inline": the heading's own text, made editable. Font and line height come
-   from the heading's container; the ring is a box-shadow and the padding is cancelled
-   by a negative margin, so the text sits exactly where the heading's did and the row
-   keeps its height. */
+/* The heading's own text, made editable. Font and line height come from the
+   heading's container, and the ring is a box-shadow, so the row keeps its height.
+   The box starts where the heading did. */
 
 /* Input and an invisible copy of its text share one grid cell: the copy sets the
    width, capped at the space available. */
@@ -25,13 +16,13 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   max-width: 100%;
-  margin: 0 calc(-1 * var(--space-1));
 }
 
 .sizer::after {
   grid-area: 1 / 1;
   overflow: hidden;
-  padding: 0 var(--space-1);
+  /* Room after the text, none before it (same padding as the input). */
+  padding: 0 calc(2 * var(--space-3)) 0 0;
   font: inherit;
   white-space: pre;
   visibility: hidden;
@@ -39,11 +30,11 @@
   content: attr(data-value) " ";
 }
 
-.inline {
+.input {
   grid-area: 1 / 1;
   width: 100%;
   min-width: 0;
-  padding: 0 var(--space-1);
+  padding: 0 calc(2 * var(--space-3)) 0 0;
   font: inherit;
   color: var(--text-primary);
   background: var(--bg-surface);
@@ -53,27 +44,22 @@
   box-shadow: 0 0 0 1px var(--border-default);
 }
 
-.inline::placeholder {
+.input::placeholder {
   color: var(--text-muted);
 }
 
-.inline:focus-visible {
+.input:focus-visible {
   outline: none;
   box-shadow:
     0 0 0 1px var(--focus-ring),
     0 0 0 4px color-mix(in srgb, var(--focus-ring) 60%, transparent);
 }
 
-.inline[aria-invalid="true"] {
+.input[aria-invalid="true"] {
   box-shadow: 0 0 0 1px var(--status-error);
 }
 
-.inline:disabled {
-  color: var(--text-disabled);
-  cursor: not-allowed;
-}
-
-/* Inline, the buttons line up with the text's centre. */
-.form:has(.inline) {
-  align-items: center;
+/* Read-only only while a save is in flight. */
+.input:read-only {
+  color: var(--text-secondary);
 }

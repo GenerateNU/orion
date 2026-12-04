@@ -39,8 +39,8 @@
   height: 20px;
 }
 
-/* The date-time and its ⓘ over the short run name, sharing whatever width the row
-   has left. */
+/* The date-time and its ⓘ over the run's name (if it has one), sharing whatever
+   width the row has left. */
 .name {
   display: flex;
   flex: 1;

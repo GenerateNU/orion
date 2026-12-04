@@ -7,7 +7,8 @@ type PageHeaderProps = {
   description?: ReactNode;
   // Shown beside the title, e.g. a StatusBadge.
   badge?: ReactNode;
-  // Right after the title, e.g. a Rename IconButton.
+  // Right after the title, e.g. a Rename IconButton. Hidden until the title is
+  // hovered or the action is focused (always shown on touch screens).
   titleAction?: ReactNode;
   // Replaces the title and its action while set, e.g. an inline rename field.
   titleEditor?: ReactNode;
@@ -38,12 +39,12 @@ export default function PageHeader({
           {titleEditor ? (
             <div className={styles.titleEditor}>{titleEditor}</div>
           ) : (
-            <>
+            <div className={styles.titleGroup}>
               <h1 className={styles.title} onDoubleClick={onTitleDoubleClick}>
                 {title}
               </h1>
               {titleAction}
-            </>
+            </div>
           )}
           {badge}
         </div>

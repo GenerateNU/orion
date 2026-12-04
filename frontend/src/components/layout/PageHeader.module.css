@@ -25,9 +25,43 @@
   font: var(--type-heading-h1);
 }
 
+/* The title and its action (e.g. Rename). The action shows only while the title or
+   action is hovered, or the action has keyboard focus. Hidden, it collapses to zero
+   width (still focusable, unlike display: none), so the badge sits right after the
+   title. Touch screens can't hover, so there it always shows. */
+.titleGroup {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.titleGroup > :not(.title) {
+  margin-left: var(--space-2);
+  transition:
+    width 120ms ease,
+    margin 120ms ease,
+    opacity 120ms ease;
+}
+
+@media (hover: hover) {
+  .titleGroup:not(:hover, :focus-within) > :not(.title) {
+    width: 0;
+    margin-left: 0;
+    overflow: hidden;
+    border-width: 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titleGroup > :not(.title) {
+    transition: none;
+  }
+}
+
 /* While editing, the row stays on one line so the badge doesn't drop below; the
    editor shrinks instead. It gets the title's font, so an editor that inherits it
-   (RunNameEditor variant="inline") edits in place at the same size. */
+   (RunNameEditor) edits in place at the same size. */
 .editing {
   flex-wrap: nowrap;
 }

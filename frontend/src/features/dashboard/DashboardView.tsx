@@ -12,7 +12,7 @@ import { ButtonLink } from "@components/ui/Button";
 import IconButton from "@components/ui/IconButton";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { runName } from "@utils/calendar";
+import { defaultRunName, runName } from "@utils/calendar";
 import { formatDate, formatDuration } from "@utils/format";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
@@ -71,13 +71,19 @@ function RunDashboard() {
     );
   }
 
+  const nameFields = {
+    runId: run.run_id,
+    name: run.name,
+    time: run.run_time ?? run.start_time,
+  };
+
   return (
     <>
       {breadcrumb}
       <PageHeader
         variant="entity"
-        title={runName({ runId: run.run_id, name: run.name })}
-        badge={<StatusBadge status="loaded" />}
+        title={runName(nameFields)}
+        badge={<StatusBadge status="loaded" size="l" />}
         titleAction={
           <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
             <Pencil aria-hidden="true" />
@@ -89,7 +95,7 @@ function RunDashboard() {
             <RunNameEditor
               runId={run.run_id}
               name={run.name}
-              variant="inline"
+              defaultName={defaultRunName(nameFields)}
               onDone={() => setIsRenaming(false)}
             />
           ) : undefined

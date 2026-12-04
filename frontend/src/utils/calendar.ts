@@ -62,7 +62,7 @@ export function monthGrid(month: MonthKey): CalendarDay[][] {
   );
 }
 
-export const runDate = (row: RunRow): Date | null => {
+export const runDate = (row: Pick<RunRow, "time">): Date | null => {
   if (!row.time) return null;
   const ms = parseBackendTime(row.time);
   return Number.isNaN(ms) ? null : new Date(ms);
@@ -135,7 +135,14 @@ export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey
 export const formatMonthHeading = (month: MonthKey) =>
   monthHeadingFormat.format(parseMonthKey(month));
 
-// A run's short name, "Run 3adaad41": the start of its Penelope run.id.
-// The user's name for the run, else a short form of its id.
-export const runName = (row: Pick<RunRow, "runId" | "name">) =>
-  row.name ?? `Run ${row.runId.slice(0, 8)}`;
+type RunNameFields = Pick<RunRow, "runId" | "name" | "time">;
+
+// What an unnamed run is called: its start time, "Aug 15, 2026, 09:48", or
+// "Run 3adaad41" (the start of its Penelope run.id) if it has no usable time.
+export const defaultRunName = (row: Omit<RunNameFields, "name">) => {
+  const date = runDate(row);
+  return date ? dateTimeFormat.format(date) : `Run ${row.runId.slice(0, 8)}`;
+};
+
+// The user's name for the run, else its default name.
+export const runName = (row: RunNameFields) => row.name ?? defaultRunName(row);
