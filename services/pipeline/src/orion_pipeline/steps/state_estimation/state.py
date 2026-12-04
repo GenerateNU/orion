@@ -1,4 +1,4 @@
-"""Layout of the car's state vector, shared by the physics model, the filter and the step.
+"""Layout of the car's state vector, shared by the model, the filter and the smoother.
 
 A state is a float64 array of shape (STATE_SIZE,), or (N, STATE_SIZE) for a batch
 such as sigma points. Index it with x[..., IDX] so code works for both shapes.

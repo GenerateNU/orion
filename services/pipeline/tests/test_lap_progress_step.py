@@ -6,11 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from orion_pipeline.geo import to_lat_lon, to_local_xy
 from orion_pipeline.runner.run_context import RunContext
 from orion_pipeline.steps.lap_progress_step.lap_progress_step import LapProgressStep
 from orion_pipeline.steps.lap_progress_step.lap_progress_utils import assign_lap_ids
-from orion_pipeline.steps.lap_step.lap_constants import EARTH_RADIUS_M
-from orion_pipeline.steps.lap_step.lap_utils import to_local_xy
 
 ORIGIN_LAT, ORIGIN_LON = 42.34, -71.09
 START = datetime(2026, 1, 1, 12, 0, 0)
@@ -105,15 +104,8 @@ def drive(laps: list[dict[str, Any]], start_u: float = 0.0, end_u: float = 1.0):
     return positions.drop(columns="lap_id"), lap_rows, u
 
 
-def to_lat_lon(x, y, origin_lat, origin_lon):
-    """Local x/y meters back to latitude/longitude (undoes `to_local_xy`)."""
-    lat = origin_lat + np.degrees(y / EARTH_RADIUS_M)
-    lon = origin_lon + np.degrees(x / (EARTH_RADIUS_M * np.cos(np.radians(origin_lat))))
-    return lat, lon
-
-
 def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
-    lat, lon = to_lat_lon(x, y, ORIGIN_LAT, ORIGIN_LON)
+    lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     time = START + pd.to_timedelta(np.arange(len(x)) * DT_S, unit="s")
     return pd.DataFrame({"time": time, "lattitude": lat, "longitude": lon})
 
@@ -127,7 +119,9 @@ def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     reader = MagicMock()
     reader.read_frame.side_effect = [laps, positions]
     writer = MagicMock()
-    LapProgressStep(reader=reader, writer=writer).run(RunContext(run_id="run-1"))
+    LapProgressStep(reader=reader, writer=writer).run(
+        RunContext(run_id="run-1", gps_time_offset_s=0)
+    )
     if not writer.append.called:
         return None, writer
     return writer.append.call_args.args[1], writer
@@ -227,7 +221,7 @@ def test_every_point_gets_a_percentage_even_off_track_and_stopped():
     stopped = np.flatnonzero(lap3 & (u > 0.3) & (u < 0.32))
     x[stopped], y[stopped] = x[stopped[0]], y[stopped[0]]
     positions[["lattitude", "longitude"]] = np.column_stack(
-        to_lat_lon(x, y, ORIGIN_LAT, ORIGIN_LON)
+        to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     )
     progress, _ = run_step(positions, laps)
 
@@ -263,7 +257,9 @@ def test_empty_run_writes_nothing():
         columns=["time", "lattitude", "longitude"]
     )
     writer = MagicMock()
-    LapProgressStep(reader=reader, writer=writer).run(RunContext(run_id="run-1"))
+    LapProgressStep(reader=reader, writer=writer).run(
+        RunContext(run_id="run-1", gps_time_offset_s=0)
+    )
 
     writer.delete_for_run.assert_called_once()
     writer.append.assert_not_called()
@@ -275,7 +271,7 @@ def test_empty_run_writes_nothing():
 def move_point(positions, index, to_u):
     """Positions with point `index` moved onto the centerline at fraction `to_u`."""
     x, y = stadium(np.array([to_u]))
-    lat, lon = to_lat_lon(x, y, ORIGIN_LAT, ORIGIN_LON)
+    lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     moved = positions.copy()
     moved.loc[index, ["lattitude", "longitude"]] = [lat[0], lon[0]]
     return moved

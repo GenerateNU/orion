@@ -1,12 +1,13 @@
 from collections.abc import Sequence
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from orion_core.models import PipelineRun, PipelineStatus, Run
 from orion_core.queries.orion_queries import (
     select_active_pipeline_run,
+    select_next_queued_job,
     select_pipeline_runs,
 )
 
@@ -28,10 +29,7 @@ class JobQueue:
         self.engine = engine
 
     def enqueue(self, run_id: str, step: str | None = None) -> PipelineRun:
-        """Queue a job for `run_id`, starting from `step` (it and every later step
-        run), or the whole pipeline if None. Raises JobAlreadyActiveError if the run
-        already has a queued or running job, so the same run is never processed
-        twice at once."""
+        """Queue a job for `run_id` from `step` (or all steps); raises if one is active."""
         with Session(self.engine, expire_on_commit=False) as session, session.begin():
             active = session.scalar(select_active_pipeline_run(run_id))
             if active is not None:
@@ -53,15 +51,9 @@ class JobQueue:
             return session.scalars(select_pipeline_runs(run_id, status, limit)).all()
 
     def claim_next(self) -> PipelineRun | None:
-        """Take the oldest queued job. SKIP LOCKED means two workers never get the same one."""
+        """Take the oldest queued job and mark it running."""
         with Session(self.engine, expire_on_commit=False) as session, session.begin():
-            job = session.scalar(
-                select(PipelineRun)
-                .where(PipelineRun.status == PipelineStatus.QUEUED)
-                .order_by(PipelineRun.queued_at)
-                .limit(1)
-                .with_for_update(skip_locked=True)
-            )
+            job = session.scalar(select_next_queued_job())
             if job is not None:
                 job.status = PipelineStatus.RUNNING
         return job
