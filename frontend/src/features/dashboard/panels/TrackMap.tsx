@@ -8,6 +8,7 @@ import { useLapMode, useLaps, useRunPositions } from "@features/dashboard/data/u
 import {
   useActiveLap,
   useHoverTimeSubscription,
+  usePercentWindow,
   useSelectedLaps,
 } from "@features/dashboard/state/useDashboard";
 import { lapSeries } from "@features/dashboard/utils/laps";
@@ -170,15 +171,23 @@ export function TrackMap() {
     };
   }, [track, selection]);
 
-  // Lap mode: the window as lap percent, live while the slider is dragged. None
-  // until a window is set: then each lap is drawn whole, at full strength.
+  // Lap mode: the window to highlight, as lap percent. While the slider is dragged,
+  // where it is now; otherwise the committed window (?p=, set by the slider or by
+  // zooming a graph), never re-derived from the slider: the slider falls back to
+  // the whole lap when the window has no positions, and that mustn't light the
+  // whole lap up. Each lap then highlights only its own readings inside the
+  // window, so a stretch with no data has no highlight. Null (no window yet):
+  // each lap is drawn whole, at full strength.
+  const committedPercent = usePercentWindow();
   const percentWindow = useMemo((): readonly [number, number] | null => {
-    if (!track || !selection || !lapScope || (!applied && !dragMode)) return null;
+    if (!lapScope) return null;
+    if (!dragMode) return committedPercent;
+    if (!track || !selection) return null;
     const [from, to] = selectionWindow(track, selection);
     const a = lapPercentAt(track, lapScope.lap, from, lapScope.lapPercent);
     const b = lapPercentAt(track, lapScope.lap, to, lapScope.lapPercent);
     return a === null || b === null ? null : [Math.min(a, b), Math.max(a, b)];
-  }, [track, selection, lapScope, applied, dragMode]);
+  }, [track, selection, lapScope, dragMode, committedPercent]);
 
   // Lap mode: each picked lap whole, and its stretch inside the window.
   const lapPaths = useMemo((): LapPath[] => {
