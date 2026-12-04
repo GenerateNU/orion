@@ -22,8 +22,10 @@
   --track-window: var(--accent-red);
   --track-handle: var(--text-primary);
   --track-start: var(--data-start-finish);
-  /* Orion red, the brand accent (Figma accent/red). */
-  --track-gps: var(--accent-red);
+  /* Figma data/series-3 (off-white in dark mode, near-black in light): the one
+     series color laps don't use (utils/laps.ts LAP_SERIES), so the dots never
+     match a lap or the red window. */
+  --track-gps: var(--data-series-3);
 
   flex: 1;
   min-height: 0;
@@ -93,6 +95,43 @@
   fill: var(--text-muted);
   font-size: 2.4px;
   dominant-baseline: middle;
+}
+
+/* Lap mode: the ideal lap as the track (Figma "Track"), widths in screen px like
+   every stroke here: runoff, the asphalt with an edge line either side, a dashed
+   centerline, and the window's stretch as a red band. */
+.ideal path {
+  fill: none;
+  pointer-events: none;
+}
+
+.idealRunoff {
+  stroke: var(--data-grid);
+  stroke-width: 40;
+}
+
+/* 22 px of asphalt over 24.5 px of this: a 1.25 px edge line on each side. */
+.idealEdges {
+  stroke: var(--data-axis);
+  stroke-width: 24.5;
+}
+
+.idealAsphalt {
+  stroke: var(--data-track);
+  stroke-width: 22;
+}
+
+.idealCenterline {
+  stroke: var(--data-axis);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  opacity: 0.8;
+}
+
+.idealWindow {
+  stroke: var(--data-track-window);
+  stroke-width: 10;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--data-track-window) 60%, transparent));
 }
 
 /* Lap mode: each picked lap in its lap color (set inline as the group's stroke),

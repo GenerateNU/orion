@@ -88,12 +88,12 @@ const wholeLap = (track: Track, lap: Lap): TrackSelection => {
 };
 
 // What setPercentWindow stores: rounded to 0.1% and clamped to 0-100.
-const roundPercentWindow = ([from, to]: TimeWindow): TimeWindow => [
+export const roundPercentWindow = ([from, to]: TimeWindow): TimeWindow => [
   Math.max(0, Math.round(from * 10) / 10),
   Math.min(100, Math.round(to * 10) / 10),
 ];
 
-const samePercentWindow = (a: TimeWindow | null, b: TimeWindow | null) =>
+export const samePercentWindow = (a: TimeWindow | null, b: TimeWindow | null) =>
   a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05);
 
 // A selection the user moved on the map, and the URL windows it belongs to.

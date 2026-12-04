@@ -8,6 +8,7 @@ import type {
 } from "@schemas/sensor.schema";
 import type { StateDataResponse } from "@schemas/state.schema";
 import { useMetrics } from "@hooks/useMetrics";
+import { useIdealLap } from "@hooks/useIdealLap";
 import { useLapSensorData, useSensorData } from "@hooks/useSensors";
 import { useStateEstimation } from "@hooks/useStateEstimation";
 import {
@@ -15,7 +16,7 @@ import {
   useDashboardRun,
   useSelectedLaps,
 } from "@features/dashboard/state/useDashboard";
-import { lapsFromMetrics, MIN_LAPS_TO_COMPARE, type Lap } from "@features/dashboard/utils/laps";
+import { lapsFromMetrics, type Lap } from "@features/dashboard/utils/laps";
 import { snapWindow, toIsoRange, type TimeWindow } from "@features/dashboard/utils/time";
 
 // The data panels draw, for the opened run. Each hook wraps an API hook from
@@ -68,14 +69,53 @@ export const useLaps = () => {
   return { laps: metrics, lapsIsLoading: metricsIsLoading, lapsError: metricsError };
 };
 
-// Lap mode: laps are picked and the run has lap percents (3+ laps). The track map
-// then draws only the picked laps, its slider sets a lap percent window (?p=), and
-// the charts plot each picked lap against lap percent. Otherwise everything shows
-// the run over time.
-export const useLapMode = (): boolean => {
-  const { laps } = useLaps();
+// Lap mode: the run has laps and its positions have lap percents (the pipeline's
+// lap progress step). The track map then draws only the picked laps, its slider
+// sets a lap percent window (?p=), and the charts plot each picked lap against lap
+// percent. A run without lap percents shows the run over time instead: one with no
+// laps, or (until the pipeline handles them) fewer than 3. Once a run gets lap
+// percents, it switches over by itself.
+//
+// Undefined until that's known (laps and positions loading): show a loading state
+// rather than starting in the wrong mode.
+export const useLapMode = (): boolean | undefined => {
+  const { laps, lapsError } = useLaps();
   const selectedLaps = useSelectedLaps();
-  return selectedLaps.length > 0 && (laps?.length ?? 0) >= MIN_LAPS_TO_COMPARE;
+  const hasLapPercents = useRunHasLapPercents();
+  if (lapsError) return false;
+  if (laps === undefined) return undefined;
+  if (laps.length === 0) return false;
+  if (hasLapPercents === undefined) return undefined;
+  if (!hasLapPercents) return false;
+  // A lap is always picked: until the lap strip picks lap 1, not known yet.
+  return selectedLaps.length > 0 ? true : undefined;
+};
+
+const hasAnyLapPercent = (data: StateDataResponse) =>
+  data.lap_percent.some((percent) => percent !== null);
+
+// Whether any of the run's positions has a lap percent; undefined while loading.
+// Reads the whole-run positions the track map loads (the same request and cache
+// entry as useRunPositions("overview")), so it costs no extra request.
+const useRunHasLapPercents = (): boolean | undefined => {
+  const { runId, timeline } = useDashboardRun();
+  const range = useMemo(
+    () => (timeline ? toIsoRange(timeline, null, "naive") : undefined),
+    [timeline],
+  );
+  const { stateData, stateDataError } = useStateEstimation(runId, range, {
+    select: hasAnyLapPercent,
+  });
+  return stateDataError ? false : stateData;
+};
+
+// Lap mode's track: the run's ideal lap, the line lap percents are measured along.
+// Undefined until loaded, and for runs without one (fewer than 3 laps).
+export const useRunIdealLap = () => {
+  const { runId } = useDashboardRun();
+  const lapMode = useLapMode();
+  const { idealLap } = useIdealLap(runId, { enabled: lapMode === true });
+  return idealLap;
 };
 
 export type RunPositions = {

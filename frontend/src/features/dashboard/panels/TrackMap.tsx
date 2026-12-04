@@ -4,7 +4,12 @@ import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import { seriesColor } from "@components/charts/series";
-import { useLapMode, useLaps, useRunPositions } from "@features/dashboard/data/useDashboardData";
+import {
+  useLapMode,
+  useLaps,
+  useRunIdealLap,
+  useRunPositions,
+} from "@features/dashboard/data/useDashboardData";
 import {
   useActiveLap,
   useHoverTimeSubscription,
@@ -17,11 +22,18 @@ import {
   distanceAt,
   gapPath,
   headingAt,
+  idealHeadingAt,
+  idealLapPath,
+  idealLapSection,
+  idealPointAt,
+  idealTickAt,
   lapPercentAt,
   lapPercentSpan,
   makeTrack,
+  nearestIdealPercent,
   nearestSample,
   positionAt,
+  projectIdealLap,
   tickAt,
   trackPath,
   windowPath,
@@ -29,6 +41,7 @@ import {
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
 import { TrackVisualization, type DragMode, type LapPath } from "./TrackVisualization";
+import { percentSelectionWindow, useIdealSlider, type PercentSelection } from "./useIdealSlider";
 import {
   clampHalf,
   selectionWindow,
@@ -59,6 +72,8 @@ type Drag = {
   side: -1 | 1;
   // The selection before the drag, restored on Esc.
   before: TrackSelection;
+  // Lap mode with an ideal lap: the drag moves the ideal slider, from here.
+  idealBefore?: PercentSelection;
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
@@ -77,7 +92,7 @@ function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
 // A drag only redraws the map; the window is committed (and other panels update)
 // on release.
 //
-// Lap mode (laps picked, see useLapMode): only the picked laps are drawn, each in
+// Lap mode (the run has lap percents, see useLapMode): only the picked laps are drawn, each in
 // its lap strip color. The car and handles ride the active lap (the strip's
 // outlined one), and the window they set is a stretch of the lap in lap percent:
 // every picked lap highlights the same stretch, and the charts zoom to it.
@@ -113,6 +128,22 @@ export function TrackMap() {
 
   const { selection, selectionRef, update, commit, applied } = useTrackSelection(track, lapScope);
 
+  // Lap mode: the ideal lap, drawn as the track under the laps. While it's loaded,
+  // the slider rides it in lap percent (useIdealSlider) instead of the active lap's
+  // recorded positions, so it moves smoothly with nothing to snap to.
+  const idealLap = useRunIdealLap();
+  const idealShape = useMemo(
+    () =>
+      track && lapScope && idealLap
+        ? projectIdealLap(track, idealLap.positions, idealLap.lap_percent)
+        : null,
+    [track, lapScope, idealLap],
+  );
+  const ideal = useIdealSlider();
+  const idealSelectionRef = ideal.selectionRef;
+  const idealUpdate = ideal.update;
+  const idealCommit = ideal.commit;
+
   // Static layers, once per track.
   const base = useMemo(() => {
     if (!track) return null;
@@ -125,12 +156,14 @@ export function TrackMap() {
 
   // Lap mode: START marks the start/finish line, where every lap is 0%: the start
   // of lap 2 (lap 1 starts with the recording, before the first crossing).
+  // With the ideal lap, its first point: exactly where every lap is 0%.
   const finishLine = useMemo(() => {
+    if (track && idealShape) return idealTickAt(track, idealShape, 0, START_HALF_LENGTH);
     const secondLap = laps?.[1];
     return track && lapScope && secondLap
       ? tickAt(track, anchorAt(track, secondLap.window[0]), START_HALF_LENGTH)
       : null;
-  }, [track, lapScope, laps]);
+  }, [track, idealShape, lapScope, laps]);
 
   // Lap mode: GPS readings only for the picked laps, like the laps drawn.
   const gpsWindows = useMemo(
@@ -148,7 +181,28 @@ export function TrackMap() {
   );
 
   // The selection's layers, on every drag move.
+  const idealSelection = ideal.selection;
   const shape = useMemo(() => {
+    if (track && idealShape) {
+      const [from, to] = percentSelectionWindow(idealSelection);
+      const ends = [idealPointAt(idealShape, from), idealPointAt(idealShape, to)] as const;
+      const car = idealPointAt(idealShape, idealSelection.center);
+      const nearest = Math.min(...ends.map((end) => Math.hypot(end.x - car.x, end.y - car.y)));
+      return {
+        // Lap mode draws the window as the ideal lap's red band (idealTrack).
+        window: "",
+        car: {
+          x: car.x,
+          y: car.y,
+          heading: idealHeadingAt(idealShape, idealSelection.center),
+          hitRadius: clamp(nearest / 2, CAR_HIT_MIN_RADIUS, CAR_HIT_RADIUS),
+        },
+        edges: [
+          idealTickAt(track, idealShape, from, HANDLE_HALF_LENGTH),
+          idealTickAt(track, idealShape, to, HANDLE_HALF_LENGTH),
+        ] as const,
+      };
+    }
     if (!track || !selection) return null;
     const [from, to] = selectionWindow(track, selection);
     const ends = [anchorAt(track, from), anchorAt(track, to)] as const;
@@ -169,7 +223,7 @@ export function TrackMap() {
         tickAt(track, ends[1], HANDLE_HALF_LENGTH),
       ] as const,
     };
-  }, [track, selection]);
+  }, [track, selection, idealShape, idealSelection]);
 
   // Lap mode: the window to highlight, as lap percent. While the slider is dragged,
   // where it is now; otherwise the committed window (?p=, set by the slider or by
@@ -182,12 +236,27 @@ export function TrackMap() {
   const percentWindow = useMemo((): readonly [number, number] | null => {
     if (!lapScope) return null;
     if (!dragMode) return committedPercent;
+    if (idealShape) return percentSelectionWindow(idealSelection);
     if (!track || !selection) return null;
     const [from, to] = selectionWindow(track, selection);
     const a = lapPercentAt(track, lapScope.lap, from, lapScope.lapPercent);
     const b = lapPercentAt(track, lapScope.lap, to, lapScope.lapPercent);
     return a === null || b === null ? null : [Math.min(a, b), Math.max(a, b)];
-  }, [track, selection, lapScope, dragMode, committedPercent]);
+  }, [track, selection, lapScope, dragMode, committedPercent, idealShape, idealSelection]);
+
+  const idealPath = useMemo(() => (idealShape ? idealLapPath(idealShape) : ""), [idealShape]);
+  const idealTrack = useMemo(
+    () =>
+      idealShape
+        ? {
+            path: idealPath,
+            // No window yet means the whole lap: the band covers all of it, so it's
+            // clear the slider can go anywhere round, data or not.
+            window: percentWindow ? idealLapSection(idealShape, percentWindow) : idealPath,
+          }
+        : null,
+    [idealShape, idealPath, percentWindow],
+  );
 
   // Lap mode: each picked lap whole, and its stretch inside the window.
   const lapPaths = useMemo((): LapPath[] => {
@@ -231,16 +300,19 @@ export function TrackMap() {
     const drag = dragRef.current;
     if (!drag) return;
     endDrag();
-    update(drag.before);
-  }, [update, endDrag]);
+    if (drag.idealBefore) idealUpdate(drag.idealBefore);
+    else update(drag.before);
+  }, [update, idealUpdate, endDrag]);
 
   // Release: commit the window. Also reached if the pointer is lost or released
   // without a pointerup, so a drag can never get stuck following the pointer.
   const finishDrag = useCallback(() => {
-    if (!dragRef.current) return;
+    const drag = dragRef.current;
+    if (!drag) return;
     endDrag();
-    commit();
-  }, [commit, endDrag]);
+    if (drag.idealBefore) idealCommit();
+    else commit();
+  }, [commit, idealCommit, endDrag]);
 
   // Pointer events end or cancel the drag only for the pointer that started it.
   const isDragPointer = (e: ReactPointerEvent) => dragRef.current?.pointerId === e.pointerId;
@@ -260,6 +332,76 @@ export function TrackMap() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dragMode, cancelDrag]);
+
+  // The ideal lap's slider, in lap percent.
+  const handleIdealPointerDown = useCallback(
+    (e: ReactPointerEvent<SVGSVGElement>) => {
+      const svg = svgRef.current;
+      const current = idealSelectionRef.current;
+      if (!svg || !idealShape || !selectionRef.current || dragRef.current) return;
+      if (!e.isPrimary || e.button !== 0) return;
+      const p = toSvgPoint(svg, e);
+      if (!p) return;
+
+      const role = (e.target as Element).closest("[data-handle]")?.getAttribute("data-handle");
+      const start = { pointerId: e.pointerId, before: selectionRef.current, idealBefore: current };
+      let drag: Drag;
+      if (role === "car") {
+        drag = { ...start, mode: "car", side: 1 };
+      } else if (role === "start" || role === "end") {
+        drag = { ...start, mode: "edge", side: role === "start" ? -1 : 1 };
+      } else {
+        // A press on the track moves the arrow there; empty space does nothing.
+        const at = nearestIdealPercent(idealShape, p.x, p.y, undefined, ROAD_HIT_PX * p.unitsPerPx);
+        if (at === null) return;
+        drag = { ...start, mode: "car", side: 1 };
+        idealUpdate({ ...current, center: at });
+      }
+
+      e.preventDefault();
+      try {
+        // Keep receiving moves when the pointer leaves the map mid-drag.
+        svg.setPointerCapture(e.pointerId);
+      } catch {
+        // The pointer is already gone; the drag still works while it's over the map.
+      }
+      dragRef.current = drag;
+      setDragMode(drag.mode);
+    },
+    [idealShape, idealSelectionRef, selectionRef, idealUpdate],
+  );
+
+  const handleIdealPointerMove = useCallback(
+    (e: ReactPointerEvent<SVGSVGElement>) => {
+      const drag = dragRef.current;
+      const svg = svgRef.current;
+      const current = idealSelectionRef.current;
+      if (!drag || !svg || !idealShape || e.pointerId !== drag.pointerId) return;
+      if (e.buttons === 0) {
+        finishDrag();
+        return;
+      }
+      const p = toSvgPoint(svg, e);
+      if (!p) return;
+
+      if (drag.mode === "car") {
+        // Following the stretch it's on: spots far round the lap are penalized.
+        const at = nearestIdealPercent(idealShape, p.x, p.y, current.center);
+        if (at !== null && at !== current.center) idealUpdate({ ...current, center: at });
+        return;
+      }
+      // Edge: the held edge follows the pointer; the other mirrors it around the
+      // arrow by the same lap percent.
+      const [from, to] = percentSelectionWindow(current);
+      const at = nearestIdealPercent(idealShape, p.x, p.y, drag.side < 0 ? from : to);
+      if (at === null) return;
+      const offset = at - current.center;
+      if (offset !== 0) drag.side = offset < 0 ? -1 : 1;
+      const half = Math.abs(offset);
+      if (half !== current.half) idealUpdate({ ...current, half });
+    },
+    [idealShape, idealSelectionRef, idealUpdate, finishDrag],
+  );
 
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -336,6 +478,9 @@ export function TrackMap() {
     [track, selectionRef, update, finishDrag],
   );
 
+  // Whether the window is set, for the slider on screen.
+  const shownApplied = idealShape ? ideal.applied : applied;
+
   if (isLoading) return <LoadingState message="Loading track…" />;
   if (error) return <ErrorState error={error} />;
   if (!track || !base || !shape || !selection) {
@@ -356,21 +501,22 @@ export function TrackMap() {
         start={finishLine ?? base.start}
         lapMode={lapScope !== null}
         lapPaths={lapPaths}
+        idealTrack={idealTrack}
         overlay={gpsLayer}
         window={shape.window}
         car={shape.car}
         edges={shape.edges}
-        pending={!applied && !dragMode}
+        pending={!shownApplied && !dragMode}
         dragMode={dragMode}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
+        onPointerDown={idealShape ? handleIdealPointerDown : handlePointerDown}
+        onPointerMove={idealShape ? handleIdealPointerMove : handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onLostPointerCapture={handlePointerUp}
       />
 
       <p className={styles.hint}>
-        {applied
+        {shownApplied
           ? "Drag the arrow to move the window. Drag a handle to resize"
           : "Drag the car or click the track to select a window"}
       </p>

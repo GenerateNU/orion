@@ -25,10 +25,6 @@ export function lapsToWindow(laps: readonly Lap[], lapIds: readonly number[]): T
   ];
 }
 
-// Lap percent needs the run's ideal lap, which needs at least 3 laps
-// (docs/lap_progress.md): only then are picked laps compared by lap percent.
-export const MIN_LAPS_TO_COMPARE = 3;
-
 // Chart colors for picked laps: gold, blue, teal, purple, orange, pink. Skips
 // series 2 (brand red, the track window) and 3 (too close to the background).
 const LAP_SERIES: readonly Series[] = [1, 4, 5, 6, 7, 8];

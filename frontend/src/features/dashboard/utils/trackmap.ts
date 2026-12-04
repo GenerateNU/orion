@@ -501,3 +501,157 @@ export function lapPercentAt(
   }
   return null;
 }
+
+// ---- Lap mode: the ideal lap (GET /runs/{id}/ideal-lap), the track drawn under the laps
+
+/** The ideal lap in the track's SVG frame: `xs[i], ys[i]` at `percent[i]`. */
+export interface IdealLapShape {
+  xs: Float32Array;
+  ys: Float32Array;
+  percent: readonly number[];
+}
+
+/** The ideal lap's [lat, lon] points in the same projection as the road. */
+export function projectIdealLap(
+  track: Track,
+  positions: readonly (readonly [number, number])[],
+  percent: readonly number[],
+): IdealLapShape {
+  const p = track.projection;
+  const xs = new Float32Array(positions.length);
+  const ys = new Float32Array(positions.length);
+  positions.forEach(([lat, lon], i) => {
+    xs[i] = projectX(p, lon);
+    ys[i] = projectY(p, lat);
+  });
+  return { xs, ys, percent };
+}
+
+/** The whole ideal lap as a closed path: after its last point it returns to the first. */
+export function idealLapPath({ xs, ys }: IdealLapShape): string {
+  if (xs.length === 0) return "";
+  let d = `M${fmt(xs[0])} ${fmt(ys[0])}`;
+  for (let i = 1; i < xs.length; i++) d += `L${fmt(xs[i])} ${fmt(ys[i])}`;
+  return `${d}Z`;
+}
+
+// The index of the last point at or before `at` percent (binary search).
+function idealIndexAt(percent: readonly number[], at: number): number {
+  let lo = 0;
+  let hi = percent.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (percent[mid] <= at) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** The point at `at` percent, between the points either side of it. */
+export function idealPointAt({ xs, ys, percent }: IdealLapShape, at: number): Point {
+  const n = percent.length;
+  const i = idealIndexAt(percent, at);
+  // Past the last point the loop closes back to the first, at 100%.
+  const j = i + 1 < n ? i + 1 : 0;
+  const to = i + 1 < n ? percent[j] : 100;
+  const f = to > percent[i] ? Math.min(Math.max((at - percent[i]) / (to - percent[i]), 0), 1) : 0;
+  return { x: xs[i] + (xs[j] - xs[i]) * f, y: ys[i] + (ys[j] - ys[i]) * f };
+}
+
+// Unit direction round the loop at `at` percent, from the points a few meters
+// either side (wrapping round the line), so 1 m jitter doesn't swing it.
+const IDEAL_DIRECTION_REACH = 3;
+
+function idealDirectionAt({ xs, ys, percent }: IdealLapShape, at: number): Point {
+  const n = percent.length;
+  const i = idealIndexAt(percent, at);
+  const a = (i - IDEAL_DIRECTION_REACH + n) % n;
+  const b = (i + IDEAL_DIRECTION_REACH + 1) % n;
+  const dx = xs[b] - xs[a];
+  const dy = ys[b] - ys[a];
+  const len = Math.hypot(dx, dy);
+  return len > 0 ? { x: dx / len, y: dy / len } : { x: 1, y: 0 };
+}
+
+/** The direction round the ideal lap at `at` percent, in degrees (as headingAt). */
+export function idealHeadingAt(shape: IdealLapShape, at: number): number {
+  const dir = idealDirectionAt(shape, at);
+  return (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
+}
+
+/** A short line across the ideal lap at `at` percent (as tickAt). */
+export function idealTickAt(
+  track: Track,
+  shape: IdealLapShape,
+  at: number,
+  halfLength: number,
+): Tick {
+  const p = idealPointAt(shape, at);
+  const dir = idealDirectionAt(shape, at);
+  const nx = -dir.y * halfLength;
+  const ny = dir.x * halfLength;
+  const p1 = { x: p.x + nx, y: p.y + ny };
+  const p2 = { x: p.x - nx, y: p.y - ny };
+  const cx = track.viewSize.width / 2;
+  const cy = track.viewSize.height / 2;
+  const outer = Math.hypot(p1.x - cx, p1.y - cy) > Math.hypot(p2.x - cx, p2.y - cy) ? p1 : p2;
+  return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, outer };
+}
+
+// While dragging, 1% round the lap costs as much as being this many SVG units
+// further from the pointer, so where the loop passes close to itself a drag keeps
+// following the stretch it's on instead of jumping across.
+const PERCENT_PENALTY = 0.05;
+
+/**
+ * The lap percent of the spot on the ideal lap nearest (x, y), placed between
+ * points (not snapped to them). With `near`, spots far round the lap from it are
+ * penalized; with `maxDist` (SVG units), only spots that close count. Null if
+ * none qualifies.
+ */
+export function nearestIdealPercent(
+  shape: IdealLapShape,
+  x: number,
+  y: number,
+  near?: number,
+  maxDist = Infinity,
+): number | null {
+  const { xs, ys, percent } = shape;
+  const n = percent.length;
+  let best: number | null = null;
+  let bestScore = Infinity;
+  // Each segment from point i to the next (the last one closes the loop at 100%).
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const to = j === 0 ? 100 : percent[j];
+    const sx = xs[j] - xs[i];
+    const sy = ys[j] - ys[i];
+    const len2 = sx * sx + sy * sy;
+    const f = len2 > 0 ? Math.min(Math.max(((x - xs[i]) * sx + (y - ys[i]) * sy) / len2, 0), 1) : 0;
+    const dist = Math.hypot(x - (xs[i] + sx * f), y - (ys[i] + sy * f));
+    if (dist > maxDist) continue;
+    const at = percent[i] + (to - percent[i]) * f;
+    const score = near === undefined ? dist : dist + Math.abs(at - near) * PERCENT_PENALTY;
+    if (score < bestScore) {
+      bestScore = score;
+      best = at;
+    }
+  }
+  return best;
+}
+
+/**
+ * The stretch of the ideal lap from `from` to `to` percent (0-100), starting and
+ * ending exactly there. Empty when the window is empty.
+ */
+export function idealLapSection(shape: IdealLapShape, [from, to]: TimeWindow): string {
+  const { xs, ys, percent } = shape;
+  if (xs.length === 0 || to <= from) return "";
+  const start = idealPointAt(shape, from);
+  let d = `M${fmt(start.x)} ${fmt(start.y)}`;
+  for (let i = 0; i < xs.length; i++) {
+    if (percent[i] > from && percent[i] < to) d += `L${fmt(xs[i])} ${fmt(ys[i])}`;
+  }
+  const end = idealPointAt(shape, to);
+  return `${d}L${fmt(end.x)} ${fmt(end.y)}`;
+}

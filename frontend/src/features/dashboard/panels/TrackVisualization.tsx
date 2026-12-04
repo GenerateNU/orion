@@ -33,6 +33,9 @@ export interface TrackVisualizationProps {
   // with its part of the window highlighted, instead of the run and a red window.
   lapMode?: boolean;
   lapPaths?: readonly LapPath[];
+  // Lap mode: the run's ideal lap drawn as the track under the laps (Figma "Track":
+  // runoff, asphalt, edges, centerline), and its stretch inside the window, if any.
+  idealTrack?: { path: string; window: string | null } | null;
   // Extra layers drawn over the road, under the window (e.g. GpsTraceLayer). Keep
   // it stable (memoised) so it doesn't defeat this component's memo.
   overlay?: ReactNode;
@@ -141,6 +144,7 @@ export const TrackVisualization = memo(function TrackVisualization({
   start,
   lapMode = false,
   lapPaths = [],
+  idealTrack = null,
   overlay,
   car,
   edges,
@@ -168,6 +172,17 @@ export const TrackVisualization = memo(function TrackVisualization({
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onLostPointerCapture}
     >
+      {lapMode && idealTrack && (
+        <g className={styles.ideal}>
+          <path className={styles.idealRunoff} d={idealTrack.path} />
+          {/* A wider stroke under the asphalt shows as its two edge lines. */}
+          <path className={styles.idealEdges} d={idealTrack.path} />
+          <path className={styles.idealAsphalt} d={idealTrack.path} />
+          <path className={styles.idealCenterline} d={idealTrack.path} />
+          {idealTrack.window && <path className={styles.idealWindow} d={idealTrack.window} />}
+        </g>
+      )}
+
       {lapMode ? (
         lapPaths.map(({ lapId, color, whole, part }) => (
           <g key={lapId} className={styles.lap} style={{ stroke: color }}>

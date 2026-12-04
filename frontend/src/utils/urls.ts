@@ -16,4 +16,5 @@ export const apiUrls = {
   lapSummary: (runId: string) => `${run(runId)}/laps/summary`,
   state: (runId: string) => `${run(runId)}/state`,
   laps: (runId: string) => `${run(runId)}/laps`,
+  idealLap: (runId: string) => `${run(runId)}/ideal-lap`,
 };

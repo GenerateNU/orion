@@ -73,8 +73,8 @@ differs between laps (lower is better):
 The step's own table, `lap_progress`: one row per `estimated_car_state` row (same
 `run_id` and `time`), with the `lap_id` the point falls in and its `lap_percent`.
 The step uses the default step flow (`prepare` deletes the run's rows, `transform`
-computes them, `write` appends them), so a re-run replaces them. The ideal lap is
-rebuilt each run and not stored.
+computes them, `write` appends them), so a re-run replaces them. The ideal lap
+itself isn't stored: the backend rebuilds it when the dashboard asks (section 5).
 
 ## 5. Backend
 
@@ -93,10 +93,22 @@ a 404.
 
 The time-based `GET /runs/{run_id}/sensors/data` is unchanged.
 
+`GET /runs/{run_id}/ideal-lap` returns the ideal lap itself, for the dashboard's
+track map to draw: `[lat, lon]` every meter round the loop, each with its lap
+percent. It isn't stored; the backend rebuilds it from the same rows the step reads
+(`select_estimated_positions`, `select_laps`) with the same code,
+`ideal_lap_for_run` in `orion_core/laps/ideal_lap.py`, which the step uses too. So
+it's exactly the line the step measured along, as long as positions and laps
+haven't changed since the step last ran. `services/backend/tests/test_ideal_lap.py`
+checks this: it runs the step and the backend on the same run, and positions
+measured along the backend's line get the step's percentages. 404 for a run with
+fewer than 3 laps.
+
 ## Constants
 
-At the top of `lap_progress_utils.py`. They are starting values, checked on a
-handful of runs.
+`SPACING_M`, `SMOOTHING_M` and `MAX_LAP_LENGTH_RATIO` are at the top of
+`orion_core/laps/ideal_lap.py` (shared with the backend), the rest at the top of
+`lap_progress_utils.py`. They are starting values, checked on a handful of runs.
 
 | Constant | Value | What it does |
 | --- | --- | --- |
@@ -124,7 +136,9 @@ handful of runs.
 
 | Where | What |
 | --- | --- |
-| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`) |
+| `packages/orion_core/src/orion_core/laps/ideal_lap.py` | Building the ideal lap, shared by the step and the backend |
+| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`): measuring every position along the ideal lap |
 | `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py` | The `lap_progress` table |
 | `services/backend/src/orion_backend/services/sensor_service.py` | `get_lap_sensor_data` |
-| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py` | Tests |
+| `services/backend/src/orion_backend/services/ideal_lap_service.py` | `GET /runs/{run_id}/ideal-lap` |
+| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py` | Tests |

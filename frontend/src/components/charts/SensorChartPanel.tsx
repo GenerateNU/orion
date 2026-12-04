@@ -368,6 +368,7 @@ function SensorPicker({
 function GraphChart({ name, unit, height }: { name: string; unit: string; height: number }) {
   const lapMode = useLapMode();
   const selectedLaps = useSelectedLaps();
+  if (lapMode === undefined) return <LoadingState message="Loading sensor data…" />;
   return lapMode ? (
     <LapSensorChart name={name} unit={unit} height={height} lapIds={selectedLaps} />
   ) : (
