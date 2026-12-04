@@ -8,7 +8,7 @@ import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layou
 import PageHeader from "@components/layout/PageHeader";
 import RunNameEditor from "@components/runs/RunNameEditor";
 import StatusBadge from "@components/runs/StatusBadge";
-import { ButtonLink } from "@components/ui/Button";
+import Button, { ButtonLink } from "@components/ui/Button";
 import IconButton from "@components/ui/IconButton";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
@@ -19,6 +19,7 @@ import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
+import { useRunPipeline } from "@hooks/useRunPipeline";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
@@ -39,6 +40,7 @@ export default function DashboardView() {
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
   const [isRenaming, setIsRenaming] = useState(false);
+  const pipeline = useRunPipeline(runId);
 
   const breadcrumb = (
     <Breadcrumb>
@@ -102,9 +104,14 @@ function RunDashboard() {
         }
         description={`${formatDate(run.run_time ?? run.start_time)} · ${formatDuration(run.duration_s)}`}
         actions={
-          <ButtonLink variant="secondary" to="/runs">
-            <span aria-hidden="true">←</span> Back to runs
-          </ButtonLink>
+          <div className={styles.actions}>
+            <Button disabled={pipeline.isBusy} onClick={pipeline.runPipeline}>
+              {pipeline.isBusy ? "Running…" : "Run pipeline"}
+            </Button>
+            <ButtonLink variant="secondary" to="/runs">
+              <span aria-hidden="true">←</span> Back to runs
+            </ButtonLink>
+          </div>
         }
       />
 
