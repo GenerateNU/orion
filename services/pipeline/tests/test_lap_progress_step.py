@@ -119,7 +119,9 @@ def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     reader = MagicMock()
     reader.read_frame.side_effect = [laps, positions]
     writer = MagicMock()
-    LapProgressStep(reader=reader, writer=writer).run(RunContext(run_id="run-1"))
+    LapProgressStep(reader=reader, writer=writer).run(
+        RunContext(run_id="run-1", gps_time_offset_s=0)
+    )
     if not writer.append.called:
         return None, writer
     return writer.append.call_args.args[1], writer
@@ -255,7 +257,9 @@ def test_empty_run_writes_nothing():
         columns=["time", "lattitude", "longitude"]
     )
     writer = MagicMock()
-    LapProgressStep(reader=reader, writer=writer).run(RunContext(run_id="run-1"))
+    LapProgressStep(reader=reader, writer=writer).run(
+        RunContext(run_id="run-1", gps_time_offset_s=0)
+    )
 
     writer.delete_for_run.assert_called_once()
     writer.append.assert_not_called()

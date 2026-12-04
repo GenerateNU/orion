@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from orion_pipeline.runner.run_context import RunContext
+from orion_pipeline.steps.lap_step.lap_step import LapConfig
 from orion_pipeline.steps.lap_step.lap_utils import (
     Gate,
     apply_min_lap_time,
@@ -18,8 +18,8 @@ from orion_pipeline.steps.lap_step.lap_utils import (
 START = datetime(2026, 1, 1, 12, 0, 0)
 # Centered on the origin, driven through heading +x, reaching from y = -5 to y = 5.
 GATE = Gate(x=0.0, y=0.0, heading_x=1.0, heading_y=0.0, half_width_m=5.0)
-# Lap tunables (lap_* fields) at their Settings values.
-CTX = RunContext(run_id="run-1")
+# Lap tunables at their defaults
+CONFIG = LapConfig()
 
 
 def at(seconds: float) -> datetime:
@@ -244,11 +244,11 @@ def gate_search(x: np.ndarray, y: np.ndarray) -> Gate | None:
         x,
         y,
         np.arange(len(x)) / 10,
-        sample_every=CTX.lap_gate_search_sample_every,
-        hitbox_radius_m=CTX.lap_hitbox_radius_m,
-        min_revisit_time_s=CTX.lap_min_revisit_time_s,
-        min_revisit_distance_m=CTX.lap_min_revisit_distance_m,
-        half_width_m=CTX.lap_gate_half_width_m,
+        sample_every=CONFIG.gate_search_sample_every,
+        hitbox_radius_m=CONFIG.hitbox_radius_m,
+        min_revisit_time_s=CONFIG.min_revisit_time_s,
+        min_revisit_distance_m=CONFIG.min_revisit_distance_m,
+        half_width_m=CONFIG.gate_half_width_m,
     )
 
 
@@ -267,7 +267,7 @@ def test_oval_gate_is_across_the_start_straight():
     assert gate is not None
     assert (gate.x, gate.y) == pytest.approx((0.0, 0.0))
     assert heading_of(gate) == pytest.approx((1.0, 0.0))
-    assert gate.half_width_m == CTX.lap_gate_half_width_m
+    assert gate.half_width_m == CONFIG.gate_half_width_m
 
 
 def test_no_revisit_before_the_loop_is_closed():
@@ -321,7 +321,7 @@ def test_gate_is_crossed_once_per_lap(path, expected):
     gate = gate_search(x, y)
     assert gate is not None
     crossings = [at(i / 10) for i in find_crossings(x, y, gate)]
-    assert len(apply_min_lap_time(at(0), crossings, CTX.lap_min_lap_time_s)) == expected
+    assert len(apply_min_lap_time(at(0), crossings, CONFIG.min_lap_time_s)) == expected
 
 
 def with_line_drift(loops: float, offsets_m: list[float]):

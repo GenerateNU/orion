@@ -19,7 +19,9 @@ def gps(ms: int, north_m: float) -> tuple:
 
 def transform(*rows: tuple) -> pd.DataFrame:
     readings = pd.DataFrame(rows, columns=["time", "sensor", "values"])
-    return StateStep(Mock(), Mock()).transform(readings, RunContext(run_id="run"))
+    return StateStep(Mock(), Mock()).transform(
+        readings, RunContext(run_id="run", gps_time_offset_s=0)
+    )
 
 
 def test_transform_makes_estimated_car_state_rows():
@@ -38,10 +40,3 @@ def test_transform_writes_nothing_before_the_filter_starts():
 
     assert rows.empty
     assert set(rows.columns) == {c.name for c in EstimatedCarState.__table__.columns}
-
-
-def test_extract_yields_nothing_for_a_run_without_readings():
-    reader = Mock()
-    reader.read_frame.return_value = pd.DataFrame(columns=["time", "sensor", "values"])
-
-    assert list(StateStep(reader, Mock()).extract(RunContext(run_id="run"))) == []

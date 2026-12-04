@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import datetime
 
 import numpy as np
@@ -18,6 +19,18 @@ from orion_pipeline.steps.lap_step.lap_utils import (
 from orion_pipeline.steps.step_registry import register_step
 
 
+@dataclass(frozen=True)
+class LapConfig:
+    """Lap detection tunables (docs/lap_detection.md section 10). Untuned starting guesses."""
+
+    hitbox_radius_m: float = 3.0  # radius of each remembered point's hitbox
+    min_revisit_time_s: float = 5.0  # time between two points for a revisit to count
+    min_revisit_distance_m: float = 50.0  # distance driven between them, likewise
+    gate_search_sample_every: int = 5  # the gate search only looks at every Nth point
+    gate_half_width_m: float = 15.0  # how far the gate reaches each side of its center
+    min_lap_time_s: float = 10.0  # minimum time between two counted gate crossings
+
+
 @register_step
 class LapStep(PipelineStep):
     """Splits a run into laps at a start/finish gate found from the car's path.
@@ -34,6 +47,15 @@ class LapStep(PipelineStep):
 
     # The reader for the lap step will always be OrionDBClient and never PenelopeClient
     reader: OrionDBClient
+
+    def __init__(
+        self,
+        reader: OrionDBClient,
+        writer: OrionDBClient,
+        config: LapConfig | None = None,
+    ) -> None:
+        super().__init__(reader, writer)
+        self.config = config or LapConfig()
 
     def extract(self, ctx: RunContext) -> Iterator[pd.DataFrame]:
         """The whole run as a single frame, or nothing if the run has no rows."""
@@ -61,18 +83,18 @@ class LapStep(PipelineStep):
             x,
             y,
             time_s,
-            sample_every=ctx.lap_gate_search_sample_every,
-            hitbox_radius_m=ctx.lap_hitbox_radius_m,
-            min_revisit_time_s=ctx.lap_min_revisit_time_s,
-            min_revisit_distance_m=ctx.lap_min_revisit_distance_m,
-            half_width_m=ctx.lap_gate_half_width_m,
+            sample_every=self.config.gate_search_sample_every,
+            hitbox_radius_m=self.config.hitbox_radius_m,
+            min_revisit_time_s=self.config.min_revisit_time_s,
+            min_revisit_distance_m=self.config.min_revisit_distance_m,
+            half_width_m=self.config.gate_half_width_m,
         )
 
         crossing_times: list[datetime] = []
         if gate is not None:
             all_crossings = times.iloc[find_crossings(x, y, gate)].tolist()
             crossing_times = apply_min_lap_time(
-                start_time, all_crossings, ctx.lap_min_lap_time_s
+                start_time, all_crossings, self.config.min_lap_time_s
             )
 
         return build_lap_rows(ctx.run_id, start_time, end_time, crossing_times)

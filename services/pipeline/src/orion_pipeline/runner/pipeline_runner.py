@@ -47,14 +47,7 @@ class PipelineRunner:
 
     def _context(self, run_id: str) -> RunContext:
         return RunContext(
-            run_id=run_id,
-            gps_time_offset_s=self.settings.gps_time_offset_s,
-            lap_hitbox_radius_m=self.settings.lap_hitbox_radius_m,
-            lap_min_revisit_time_s=self.settings.lap_min_revisit_time_s,
-            lap_min_revisit_distance_m=self.settings.lap_min_revisit_distance_m,
-            lap_gate_search_sample_every=self.settings.lap_gate_search_sample_every,
-            lap_gate_half_width_m=self.settings.lap_gate_half_width_m,
-            lap_min_lap_time_s=self.settings.lap_min_lap_time_s,
+            run_id=run_id, gps_time_offset_s=self.settings.gps_time_offset_s
         )
 
     def _run(self, step_cls: type[PipelineStep], ctx: RunContext) -> None:
