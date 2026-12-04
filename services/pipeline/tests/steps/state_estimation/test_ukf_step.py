@@ -2,6 +2,10 @@ import numpy as np
 import pandas as pd
 
 from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
+
+# A tuned setting, not a physical constant: imported so retuning it (as in #109)
+# doesn't break the test.
+from orion_pipeline.steps.state_estimation.state_model_config import GPS_STD_M
 from orion_pipeline.steps.state_estimation.ukf_step import Tick, UKFStep
 
 T0 = pd.Timestamp("2026-01-01")
@@ -41,7 +45,6 @@ def run(df: pd.DataFrame, chunk: int | None = None) -> list[Tick]:
 # Fixes at 0 and 1000 ms, 15 m apart heading east: the filter starts at 1000 ms
 # with v = 15 m / 1 s = 15 m/s
 START = (gps(0, 0, 0), gps(1000, 15, 0))
-GPS_STD_M = 1.5
 
 
 def test_starts_from_two_fixes():
@@ -59,7 +62,7 @@ def test_starts_from_two_fixes():
 def test_start_heading_uncertainty_comes_from_the_baseline():
     tick = run(readings(*START))[0]
 
-    # Two fixes 15 m apart, each off by ~1.5 m: heading var 2 * 1.5^2 / 15^2
+    # Two fixes 15 m apart, each off by ~GPS_STD_M: heading var 2 * GPS_STD_M^2 / 15^2
     np.testing.assert_allclose(tick.p[THETA, THETA], 2 * GPS_STD_M**2 / 15**2)
 
 

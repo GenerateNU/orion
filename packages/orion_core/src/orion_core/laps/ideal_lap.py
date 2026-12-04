@@ -1,8 +1,9 @@
 """The run's ideal lap: the line every position's lap percent is measured along.
 
 Shared by the pipeline (lap_progress_step, which measures every position along it)
-and the backend (GET /runs/{run_id}/ideal-lap, which draws it), so both build the
-same lap from the same rows. See docs/lap_progress.md.
+and the backend (GET /runs/{run_id}/ideal-lap, which draws it). Both build it the
+same way, from the same rows: `with_lap_ids`, then `ideal_lap_for_run`. See
+docs/lap_progress.md.
 
 Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
 """
@@ -93,9 +94,9 @@ class RunIdealLap:
     """A run's ideal lap, and the frame of reference it was built in.
 
     `x`, `y` and `lap_ids` are every position of the run, in local meters (see
-    `to_local_xy`), with the lap each falls in. `origin_lat`/`origin_lon` is the
-    run's first position, where x = y = 0: `from_local_xy` turns `ideal` back into
-    latitude/longitude.
+    `to_local_xy`), with the lap each falls in: what the pipeline measures along
+    the ideal lap. `origin_lat`/`origin_lon` is the run's first position, where
+    x = y = 0: `from_local_xy` turns `ideal` back into latitude/longitude.
     """
 
     ideal: IdealLap
@@ -106,25 +107,36 @@ class RunIdealLap:
     origin_lon: float
 
 
-def ideal_lap_for_run(
-    positions: pd.DataFrame, laps: pd.DataFrame
-) -> RunIdealLap | None:
-    """The run's ideal lap, from its rows as the pipeline reads them.
+def with_lap_ids(positions: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
+    """The run's positions, each with the `lap_id` of the lap it falls in.
 
     Args:
         positions: `time`, `lattitude`, `longitude` of every estimated position
             (`select_estimated_positions`), in time order.
         laps: `lap_id`, `start_time`, `end_time` of every lap (`select_laps`), in
-            lap order.
+            lap order. Not empty.
 
     Returns:
-        The ideal lap and the positions it was built from. None without laps or
+        `positions` with a `lap_id` column: the input `ideal_lap_for_run` takes.
+    """
+    return positions.assign(lap_id=assign_lap_ids(positions["time"], laps))
+
+
+def ideal_lap_for_run(positions: pd.DataFrame) -> RunIdealLap | None:
+    """The run's ideal lap, from its positions with their laps (`with_lap_ids`).
+
+    Args:
+        positions: `time`, `lattitude`, `longitude` and `lap_id` of every
+            estimated position, in time order.
+
+    Returns:
+        The ideal lap and the positions it was built from. None without
         positions, or with fewer than 3 laps (no middle lap to build it from).
     """
-    if laps.empty or positions.empty:
+    if positions.empty:
         return None
     x, y = to_local_xy(positions["lattitude"], positions["longitude"])
-    lap_ids = assign_lap_ids(positions["time"], laps)
+    lap_ids = positions["lap_id"].to_numpy(dtype=np.int64)
     ideal = build_ideal_lap(x, y, lap_ids)
     if ideal is None:
         return None

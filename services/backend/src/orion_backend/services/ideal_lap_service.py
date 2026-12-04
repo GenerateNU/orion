@@ -10,7 +10,7 @@ from orion_backend.core.exceptions import NotFoundError
 from orion_backend.repositories.run_repository import RunRepository
 from orion_backend.repositories.state_repository import StateRepository
 from orion_backend.schemas.ideal_lap_schema import IdealLapResponse
-from orion_core.laps.ideal_lap import from_local_xy, ideal_lap_for_run
+from orion_core.laps.ideal_lap import from_local_xy, ideal_lap_for_run, with_lap_ids
 from orion_core.models.orion import Lap
 
 
@@ -21,7 +21,7 @@ def ideal_lap_response(
 ) -> IdealLapResponse | None:
     """The run's ideal lap, built exactly as the pipeline's lap progress step builds
     it: the same rows (`select_estimated_positions`, `select_laps`), as the same
-    frames, through the same `ideal_lap_for_run`. None with fewer than 3 laps."""
+    frames, through the same `with_lap_ids` and `ideal_lap_for_run`. None with fewer than 3 laps."""
     positions_frame = pd.DataFrame(
         [tuple(row) for row in positions], columns=["time", "lattitude", "longitude"]
     )
@@ -29,7 +29,9 @@ def ideal_lap_response(
         [(lap.lap_id, lap.start_time, lap.end_time) for lap in laps],
         columns=["lap_id", "start_time", "end_time"],
     )
-    run = ideal_lap_for_run(positions_frame, laps_frame)
+    if positions_frame.empty or laps_frame.empty:
+        return None
+    run = ideal_lap_for_run(with_lap_ids(positions_frame, laps_frame))
     if run is None:
         return None
     ideal = run.ideal

@@ -96,8 +96,8 @@ The time-based `GET /runs/{run_id}/sensors/data` is unchanged.
 `GET /runs/{run_id}/ideal-lap` returns the ideal lap itself, for the dashboard's
 track map to draw: `[lat, lon]` every meter round the loop, each with its lap
 percent. It isn't stored; the backend rebuilds it from the same rows the step reads
-(`select_estimated_positions`, `select_laps`) with the same code,
-`ideal_lap_for_run` in `orion_core/laps/ideal_lap.py`, which the step uses too. So
+(`select_estimated_positions`, `select_laps`) with the same code the step runs:
+`with_lap_ids`, then `ideal_lap_for_run`, in `orion_core/laps/ideal_lap.py`. So
 it's exactly the line the step measured along, as long as positions and laps
 haven't changed since the step last ran. `services/backend/tests/test_ideal_lap.py`
 checks this: it runs the step and the backend on the same run, and positions
