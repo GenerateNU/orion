@@ -79,9 +79,7 @@ export default function LapStrip() {
     return (
       <div className={styles.strip}>
         {header()}
-        <p className={styles.note}>
-          No laps yet. They appear once the pipeline's lap step has run.
-        </p>
+        <p className={styles.note}>No laps yet.</p>
       </div>
     );
   }
