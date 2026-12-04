@@ -186,6 +186,9 @@ export const TimeSeriesChart = ({
           label,
           stroke: (chart: uPlot) => cssStyle(chart, `--data-series-${slot}`),
           width: 1.5,
+          // uPlot dots each reading when they're spread out (e.g. GPS, a few a
+          // second) and fills the dots white by default: fill them in the line's color.
+          points: { fill: (chart: uPlot) => cssStyle(chart, `--data-series-${slot}`) },
           // Joined series (e.g. compared laps) leave gaps at each other's x values;
           // draw through them.
           spanGaps: true,
