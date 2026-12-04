@@ -2,11 +2,17 @@
 
 Transaction rule (from via-wms): `get_orion_db` commits once per request;
 repositories only `flush()`. Penelope sessions never commit.
+
+Routes take the OrionDB session as `OrionDb`, never `Depends(get_orion_db)` directly:
+by default FastAPI runs a yield dependency's cleanup after the response is sent, so a
+client that refetches as soon as a write returns could read the database before the
+commit and get stale data. `scope="function"` commits before the response goes out.
 """
 
 from collections.abc import AsyncIterator
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from orion_backend.core.exceptions import ServiceUnavailableError
@@ -38,6 +44,10 @@ async def get_orion_db(request: Request) -> AsyncIterator[AsyncSession]:
         except Exception:
             await session.rollback()
             raise
+
+
+# The OrionDB session for a route; commits before the response is sent (see above).
+OrionDb = Annotated[AsyncSession, Depends(get_orion_db, scope="function")]
 
 
 async def get_penelope_db(request: Request) -> AsyncIterator[AsyncSession]:

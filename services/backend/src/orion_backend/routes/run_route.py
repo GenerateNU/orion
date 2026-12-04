@@ -5,16 +5,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from orion_backend.core.database import get_optional_penelope_db, get_orion_db
+from orion_backend.core.database import OrionDb, get_optional_penelope_db
 from orion_backend.core.openapi import error_responses
-from orion_backend.schemas.run_schema import RunLapSummaryResponse, RunResponse
+from orion_backend.schemas.run_schema import (
+    RunLapSummaryResponse,
+    RunRenameRequest,
+    RunResponse,
+)
 from orion_backend.services.run_service import RunService
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
 
 def get_run_service(
-    db: AsyncSession = Depends(get_orion_db),
+    db: OrionDb,
     penelope_db: AsyncSession | None = Depends(get_optional_penelope_db),
 ) -> RunService:
     return RunService(db, penelope_db)
@@ -45,6 +49,22 @@ async def get_run(
 ) -> RunResponse:
     """One run by id. 404 if OrionDB has never seen it."""
     return await service.get_run(run_id)
+
+
+@router.patch(
+    "/{run_id}",
+    response_model=RunResponse,
+    summary="Rename a run",
+    responses=error_responses(404, 409, 422),
+)
+async def rename_run(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    body: RunRenameRequest,
+    service: RunService = Depends(get_run_service),
+) -> RunResponse:
+    """Set a run's display name, or clear it with `null`. 409 if another run already
+    has that name (ignoring case). 404 if OrionDB has never seen the run."""
+    return await service.rename_run(run_id, body)
 
 
 @router.get(

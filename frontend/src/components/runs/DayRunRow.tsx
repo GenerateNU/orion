@@ -39,9 +39,12 @@ function DayRunRow({ row, selected, onSelect }: DayRunRowProps) {
             </span>
           </Tooltip>
         </span>
-        <span className={styles.shortName} aria-hidden="true">
-          {runName(row)}
-        </span>
+        {/* An unnamed run's name is its start time, already shown above. */}
+        {row.name && (
+          <span className={styles.shortName} aria-hidden="true">
+            {runName(row)}
+          </span>
+        )}
         <span className="sr-only">, run {row.runId}</span>
       </span>
       <span className={styles.duration}>

@@ -40,7 +40,7 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `StatTile`                            | Stat Tile    | `label`, `value`, `delta` (`{ text, better }`: green or red) or `note` (gold, e.g. "Session best"); `size="sm"` for narrow panels.   |
 
 Run-specific components built on these live next to their feature, e.g.
-`components/runs/StatusBadge` (Figma "Status Badge": `status`, `detail`). The rest of the
+`components/runs/StatusBadge` (Figma "Status Badge": `status`, `detail`, `size`: `s` or `l`). The rest of the
 Figma "Runs, Laps & Signals" and "Data Viz" pieces:
 
 - `components/runs/LapRow` (Lap Row): `lap`, `time`, `delta`, `series`, `selected`, `compared`,

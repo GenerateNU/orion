@@ -16,13 +16,15 @@ type StatusBadgeProps = {
   status: RunStatus;
   // Extra context as a tooltip, e.g. the pipeline error of a failed run.
   detail?: string;
+  // "s": in rows and lists. "l": beside a page title, e.g. the dashboard header.
+  size?: "s" | "l";
 };
 
 // Figma "Status Badge": the pipeline status of a run.
-export default function StatusBadge({ status, detail }: StatusBadgeProps) {
+export default function StatusBadge({ status, detail, size = "s" }: StatusBadgeProps) {
   const { label, className, Icon } = STATUS[status];
   return (
-    <span className={cx(styles.badge, className)} title={detail}>
+    <span className={cx(styles.badge, size === "l" && styles.large, className)} title={detail}>
       {Icon ? <Icon aria-hidden="true" /> : <span className={styles.dot} aria-hidden="true" />}
       {label}
     </span>
