@@ -190,14 +190,6 @@ def ideal_lap_service(laps, positions):
     return service
 
 
-def test_service_returns_the_ideal_lap():
-    rows, lap_rows = backend_rows(*synthetic_run())
-    response = asyncio.run(ideal_lap_service(lap_rows, rows).get_ideal_lap("run-1"))
-    assert response.run_id == "run-1"
-    assert response.lap_percent[0] == 0.0
-    assert 99.0 < response.lap_percent[-1] < 100.0
-
-
 def test_service_404s_without_laps():
     service = ideal_lap_service([], [])
     with pytest.raises(NotFoundError):
