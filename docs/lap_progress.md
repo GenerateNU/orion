@@ -103,9 +103,8 @@ not processed by the lap progress step since `ideal_lap` was added.
 
 ## Constants
 
-`SPACING_M`, `SMOOTHING_M` and `MAX_LAP_LENGTH_RATIO` are at the top of
-`orion_core/laps/ideal_lap.py`, the rest at the top of
-`lap_progress_utils.py`. They are starting values, checked on a handful of runs.
+At the top of `lap_progress_utils.py`. They are starting values, checked on a
+handful of runs.
 
 | Constant | Value | What it does |
 | --- | --- | --- |
@@ -133,8 +132,7 @@ not processed by the lap progress step since `ideal_lap` was added.
 
 | Where | What |
 | --- | --- |
-| `packages/orion_core/src/orion_core/laps/ideal_lap.py` | Building the ideal lap |
-| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`): measuring every position along the ideal lap |
+| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`): building the ideal lap and measuring every position along it |
 | `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py`, `ideal_lap_model.py` | The `lap_progress` and `ideal_lap` tables |
 | `services/backend/src/orion_backend/services/sensor_service.py` | `get_lap_sensor_data` |
 | `services/backend/src/orion_backend/services/ideal_lap_service.py` | `GET /runs/{run_id}/ideal-lap` |

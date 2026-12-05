@@ -150,7 +150,8 @@ loop, and every piece is simple geometry that can be unit tested on its own.
 
 ## 5. Converting to meters
 
-`to_local_xy(lat, lon)`.
+`to_local_xy(lat, lon)` in `orion_pipeline/geo.py`, shared with state
+estimation (which also uses its inverse, `to_lat_lon`).
 
 Latitude and longitude are **angles**, not distances, so a "3 m" hitbox can't
 be measured in degrees:
@@ -176,8 +177,7 @@ x points east and y points north, both in meters. This is an
 and uses the origin's latitude to scale longitude. Over an area the size of a
 track (a few hundred meters), the error is negligible.
 
-`EARTH_RADIUS_M` lives in `lap_constants.py`. It's a physical constant, not
-a tunable.
+`EARTH_RADIUS_M` lives in `geo.py`. It's a physical constant, not a tunable.
 
 ## 6. Finding the gate
 
@@ -504,7 +504,7 @@ These are deliberately not handled in this design.
 | --- | --- |
 | `services/pipeline/src/orion_pipeline/steps/lap_step/lap_step.py` | `LapStep`: `extract` (one query for the whole run) and `transform` (the four stages in section 4). |
 | `services/pipeline/src/orion_pipeline/steps/lap_step/lap_utils.py` | The `Gate` dataclass and the pure geometry helpers. |
-| `services/pipeline/src/orion_pipeline/steps/lap_step/lap_constants.py` | `EARTH_RADIUS_M`. |
+| `services/pipeline/src/orion_pipeline/geo.py` | `EARTH_RADIUS_M`, `to_local_xy` and `to_lat_lon`, shared with state estimation. |
 | `packages/orion_core/src/orion_core/settings.py` | The `lap_*` tunables (section 10). |
 | `services/pipeline/src/orion_pipeline/runner/run_context.py` | `RunContext`, which carries the `lap_*` tunables to the step. |
 | `packages/orion_core/src/orion_core/queries/orion_queries.py` | `select_estimated_positions`, the step's query. |
@@ -517,7 +517,7 @@ These are deliberately not handled in this design.
 
 | Function | Purpose |
 | --- | --- |
-| `to_local_xy` | Latitude/longitude → local x/y meters (section 5). |
+| `to_local_xy` (in `geo.py`) | Latitude/longitude → local x/y meters (section 5). |
 | `headings` | Unit heading at every point from its neighbors, (0, 0) where not moving. |
 | `distance_driven` | Total distance driven up to every point. |
 | `find_first_revisit` | Index of the first earlier point the car drives back over while moving, or None. |

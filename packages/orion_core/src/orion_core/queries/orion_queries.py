@@ -150,6 +150,17 @@ def select_active_pipeline_run(run_id: str) -> Select[PipelineRun]:
     )
 
 
+def select_next_queued_job() -> Select[PipelineRun]:
+    """The oldest queued job, locked; SKIP LOCKED so two workers never claim the same one."""
+    return (
+        select(PipelineRun)
+        .where(PipelineRun.status == PipelineStatus.QUEUED)
+        .order_by(PipelineRun.queued_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+
+
 def select_run(run_id: str) -> Select[Run]:
     """One run by id."""
     return select(Run).where(Run.run_id == run_id)

@@ -2,16 +2,12 @@ import numpy as np
 import pandas as pd
 
 from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
-
-# A tuned setting, not a physical constant: imported so retuning it (as in #109)
-# doesn't break the test.
-from orion_pipeline.steps.state_estimation.state_model_config import GPS_STD_M
-from orion_pipeline.steps.state_estimation.ukf_step import Tick, UKFStep
+from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 
 T0 = pd.Timestamp("2026-01-01")
 LAT0, LON0 = 42.34, -71.09
 # Written out instead of imported, so a wrong constant in the code gets caught
-METERS_PER_DEGREE_LAT = 111_320.0
+METERS_PER_DEGREE_LAT = 6_371_000.0 * np.pi / 180
 MPS_PER_MPH = 0.44704
 
 
@@ -33,8 +29,8 @@ def readings(*rows: tuple) -> pd.DataFrame:
 
 
 def run(df: pd.DataFrame, chunk: int | None = None) -> list[Tick]:
-    """Push df through a fresh UKFStep in chunks of `chunk` rows, then flush."""
-    ukf = UKFStep()
+    """Push df through a fresh UKFRunner in chunks of `chunk` rows, then flush."""
+    ukf = UKFRunner()
     chunk = chunk or len(df)
     ticks = []
     for start in range(0, len(df), chunk):
@@ -45,6 +41,7 @@ def run(df: pd.DataFrame, chunk: int | None = None) -> list[Tick]:
 # Fixes at 0 and 1000 ms, 15 m apart heading east: the filter starts at 1000 ms
 # with v = 15 m / 1 s = 15 m/s
 START = (gps(0, 0, 0), gps(1000, 15, 0))
+GPS_STD_M = 3.4
 
 
 def test_starts_from_two_fixes():
@@ -62,7 +59,7 @@ def test_starts_from_two_fixes():
 def test_start_heading_uncertainty_comes_from_the_baseline():
     tick = run(readings(*START))[0]
 
-    # Two fixes 15 m apart, each off by ~GPS_STD_M: heading var 2 * GPS_STD_M^2 / 15^2
+    # Two fixes 15 m apart, each off by ~3.4 m: heading var 2 * 3.4^2 / 15^2
     np.testing.assert_allclose(tick.p[THETA, THETA], 2 * GPS_STD_M**2 / 15**2)
 
 
@@ -126,6 +123,52 @@ def test_parked_gyro_reads_zero_turn_rate():
 
     assert tick.x_pred is not None
     np.testing.assert_allclose(tick.x[OMEGA], 0.0, atol=1e-9)
+
+
+CLIP_MDPS = 8192  # where the logged gyro saturates on every axis
+
+
+def clipped_gyro(ms: float, sign: float) -> tuple:
+    """A saturated gyro reading: the tilted board's x axis is at the clip, so it
+    reads about 0.16 rad/s of left (sign +1) or right (sign -1) turn."""
+    up = np.array([-0.859, -0.037, 0.511])
+    mdps = sign * CLIP_MDPS * up / abs(up[0])
+    return (T0 + pd.Timedelta(milliseconds=ms), "vcu_imu_gyro", list(mdps))
+
+
+def clipped_yaw_radps(sign: float) -> float:
+    up = np.array([-0.859, -0.037, 0.511])
+    return float(
+        sign * CLIP_MDPS * np.dot(up, up) / abs(up[0]) * np.pi / 180 / 1000 - 0.0075
+    )
+
+
+def test_clipped_gyro_pulls_turn_rate_up_toward_the_clip():
+    tick = run(readings(*START, clipped_gyro(1010, +1)))[-1]
+
+    assert tick.x_pred is not None
+    assert tick.x_pred[OMEGA] < tick.x[OMEGA] < clipped_yaw_radps(+1)
+
+
+def fast_left_turn() -> list[tuple]:
+    """Readings that leave the filter turning left faster than the clip."""
+    return [*START, *(gyro(ms, 0.5) for ms in range(1010, 1100, 10))]
+
+
+def test_clipped_gyro_never_pulls_a_faster_turn_back_down():
+    tick = run(readings(*fast_left_turn(), clipped_gyro(1100, +1)))[-1]
+
+    assert tick.x_pred is not None
+    assert tick.x_pred[OMEGA] > clipped_yaw_radps(+1)
+    # The true rate is only known to be above the clip: nothing to correct
+    assert tick.x[OMEGA] == tick.x_pred[OMEGA]
+
+
+def test_clipped_gyro_turning_the_other_way_is_applied():
+    tick = run(readings(*fast_left_turn(), clipped_gyro(1100, -1)))[-1]
+
+    assert tick.x_pred is not None
+    assert tick.x[OMEGA] < tick.x_pred[OMEGA]
 
 
 def test_speed_is_converted_from_mph():

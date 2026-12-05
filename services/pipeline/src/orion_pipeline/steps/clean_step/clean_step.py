@@ -17,18 +17,13 @@ from orion_pipeline.steps.step_registry import register_step
 
 @register_step
 class CleanStep(PipelineStep):
-    """Clean data step. Reads raw data from Penelope cleans then saves to Orion.
-    DB TABLES: FROM Penelope[data] -> TO Orion[cleaned_data]
-
-    Schema: FROM [time, raw_tag, values] -> TO [run_id, time, sensor, values]
-    """
+    """Penelope[data] -> Orion[cleaned_data]: map raw tags to sensor names, fix GPS lag."""
 
     name = "clean_step"
     reads_from = "penelope"
     output_table = "cleaned_data"
     pagination_key = ("time", "raw_tag")
 
-    # The reader for the clean step will always be PenelopeClient and never OrionDBClient
     reader: PenelopeClient
 
     def __init__(self, reader: PenelopeClient, writer: OrionDBClient):
@@ -59,24 +54,21 @@ class CleanStep(PipelineStep):
         return shift_sensor_time(cleaned, lagged_sensors(), ctx.gps_time_offset_s)
 
     def write(self, df: pd.DataFrame, ctx: RunContext) -> None:
-        """Writes the page and widens the run's time bounds to cover it.
-
-        Bounds come from the cleaned (time-shifted) rows, so they match what
-        `cleaned_data` holds. Pages are ordered by raw time, but the GPS shift
-        can move rows past a page edge, so every page is checked.
-        """
-        if not df.empty:
-            page_start, page_end = df["time"].min(), df["time"].max()
-            if self.start_time is None or page_start < self.start_time:
-                self.start_time = page_start
-            if self.end_time is None or page_end > self.end_time:
-                self.end_time = page_end
+        self._widen_bounds(df)
         super().write(df, ctx)
 
     def run(self, ctx: RunContext) -> None:
-        """Cleans every page, then records the run's bounds on `runs`.
-
-        A run with no readings gets NULL bounds, clearing any from an earlier run.
-        """
+        """Clean every page, then save the run's bounds (NULL if it had no readings)."""
         super().run(ctx)
         self.writer.set_run_bounds(ctx.run_id, self.start_time, self.end_time)
+
+    def _widen_bounds(self, df: pd.DataFrame) -> None:
+        """Stretch the run's time bounds to cover this cleaned page."""
+        # The GPS shift can move rows past a page edge, so check every page.
+        if df.empty:
+            return
+        page_start, page_end = df["time"].min(), df["time"].max()
+        if self.start_time is None or page_start < self.start_time:
+            self.start_time = page_start
+        if self.end_time is None or page_end > self.end_time:
+            self.end_time = page_end
