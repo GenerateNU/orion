@@ -14,15 +14,69 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* The wordmark, then the car with its wheels on the text's baseline. */
 .logo {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: var(--space-0-5);
   flex-shrink: 0;
   font: var(--type-wordmark);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-primary);
+}
+
+/* Above the car, on the bar's background, so a lapping car comes back in from
+   behind it. */
+.wordmark {
+  position: relative;
+  z-index: 1;
+  padding-right: var(--space-2);
+  background: var(--bg-canvas);
+}
+
+/* The SVG has no text baseline, so baseline alignment puts its bottom (the wheels)
+   on the wordmark's baseline. */
+.car {
+  flex-shrink: 0;
+  width: 80px;
+  height: 26px;
+}
+
+/* The car leaves past the right edge; clipped sideways only, so popups from the
+   bar (search results) still open below it. */
+.lapping {
+  overflow-x: clip;
+}
+
+.lapping .car {
+  animation: lap 14s infinite;
+}
+
+/* Parked for most of the loop, then speeds off the right edge, comes back in from
+   the left behind the wordmark and slows to park. */
+@keyframes lap {
+  0%,
+  55% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+  }
+  80% {
+    transform: translateX(100vw);
+  }
+  80.01% {
+    transform: translateX(-260px);
+    animation-timing-function: cubic-bezier(0.1, 0.5, 0.45, 1);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lapping .car {
+    animation: none;
+  }
 }
 
 .divider {
@@ -53,7 +107,10 @@
   color: var(--text-primary);
 }
 
+/* Above a lapping car, which drives behind them. */
 .actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);

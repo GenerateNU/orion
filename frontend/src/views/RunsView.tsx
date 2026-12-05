@@ -53,9 +53,10 @@ function storePanelWidth(width: number | null) {
   }
 }
 
-// Figma "Runs · Calendar": every run on a month calendar. Clicking a day opens its
-// runs in a side panel; a selected run opens its dashboard. The month, day and run
-// live in the URL (utils/runsSearchParams.ts) so Back from a dashboard returns here.
+// Figma "Runs · Calendar": every run on a month calendar, with the selected day's
+// runs (today until a day is clicked) in a side panel that's always open; a
+// selected run opens its dashboard. The month, day and run live in the URL
+// (utils/runsSearchParams.ts) so Back from a dashboard returns here.
 export default function RunsView() {
   const search = useSearch({ from: "/runs" });
   const navigate = useNavigate({ from: "/runs" });
@@ -73,9 +74,21 @@ export default function RunsView() {
   const undatedCount = useMemo(() => runRows.filter((row) => !runDayKey(row)).length, [runRows]);
 
   const today = toDayKey(new Date());
-  const selectedDay = search.day ?? null;
-  const month = search.month ?? (selectedDay ? monthOfDay(selectedDay) : toMonthKey(new Date()));
-  const dayRuns = (selectedDay && runsByDay.get(selectedDay)) || NO_RUNS;
+  const selectedDay = search.day ?? today;
+  const month = search.month ?? monthOfDay(selectedDay);
+  const dayRuns = runsByDay.get(selectedDay) ?? NO_RUNS;
+
+  // A day without runs points to the closest earlier and later days with some.
+  // Day keys sort as strings.
+  const nearestDays = useMemo(() => {
+    if (runsByDay.has(selectedDay)) return [];
+    const days = [...runsByDay.keys()].sort();
+    const earlier = days.filter((day) => day < selectedDay).at(-1);
+    const later = days.find((day) => day > selectedDay);
+    return [earlier, later]
+      .filter((day) => day !== undefined)
+      .map((day) => ({ day, runCount: runsByDay.get(day)?.length ?? 0 }));
+  }, [runsByDay, selectedDay]);
 
   // In-page selection replaces the history entry; opening a dashboard pushes one.
   const setSearch = useCallback(
@@ -85,10 +98,8 @@ export default function RunsView() {
 
   const handleSelectDay = useCallback(
     (day: DayKey) => {
-      if (day === selectedDay) {
-        setSearch({ month });
-        return;
-      }
+      // The panel stays open: clicking the selected day again changes nothing.
+      if (day === selectedDay) return;
       // A lone run is selected straight away; with several the user picks one.
       const runs = runsByDay.get(day) ?? [];
       setSearch({
@@ -97,7 +108,7 @@ export default function RunsView() {
         run: runs.length === 1 ? runs[0].runId : undefined,
       });
     },
-    [month, runsByDay, selectedDay, setSearch],
+    [runsByDay, selectedDay, setSearch],
   );
 
   const handleSelectRun = useCallback(
@@ -159,10 +170,7 @@ export default function RunsView() {
   return (
     <>
       <h1 className="sr-only">Runs</h1>
-      <TopBar
-        className={styles.topBar}
-        actions={<RunSearch rows={runRows} onSelect={handleSearchSelect} />}
-      />
+      <TopBar lap className={styles.topBar} />
 
       {!runRowsError && penelopeRunsError && (
         <Notice tone="warning" title="Penelope is unavailable">
@@ -199,7 +207,6 @@ export default function RunsView() {
         <div
           ref={bodyRef}
           className={styles.body}
-          data-panel-open={selectedDay !== null}
           style={
             panelWidth === null
               ? undefined
@@ -215,29 +222,29 @@ export default function RunsView() {
             onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
             onToday={() => setSearch({ ...search, month: toMonthKey(new Date()) })}
           />
-          {selectedDay && (
-            <ResizeHandle
-              className={styles.resizeHandle}
-              label="Resize day panel"
-              value={panelWidth ?? undefined}
-              min={PANEL_MIN_WIDTH}
-              max={maxPanelWidth()}
-              onResizeStart={handleResizeStart}
-              onResize={handleResize}
-              onReset={handleResetWidth}
-            />
-          )}
-          {selectedDay && (
-            <DayRunsPanel
-              day={selectedDay}
-              runs={dayRuns}
-              selectedRunId={search.run ?? null}
-              pendingRunId={pendingRunId}
-              onSelectRun={handleSelectRun}
-              onQueue={handleQueue}
-              onClose={() => setSearch({ month })}
-            />
-          )}
+          <ResizeHandle
+            className={styles.resizeHandle}
+            label="Resize day panel"
+            value={panelWidth ?? undefined}
+            min={PANEL_MIN_WIDTH}
+            max={maxPanelWidth()}
+            onResizeStart={handleResizeStart}
+            onResize={handleResize}
+            onReset={handleResetWidth}
+          />
+          <DayRunsPanel
+            day={selectedDay}
+            runs={dayRuns}
+            selectedRunId={search.run ?? null}
+            pendingRunId={pendingRunId}
+            search={
+              <RunSearch className={styles.search} rows={runRows} onSelect={handleSearchSelect} />
+            }
+            nearestDays={nearestDays}
+            onSelectRun={handleSelectRun}
+            onSelectDay={handleSelectDay}
+            onQueue={handleQueue}
+          />
         </div>
       )}
     </>

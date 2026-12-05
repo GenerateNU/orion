@@ -1,0 +1,107 @@
+/* The car is drawn in the brand red; the parent sets its size. */
+.car {
+  display: block;
+  overflow: visible;
+  fill: var(--accent-red);
+}
+
+/* Wheels spin around their own centre. */
+.wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin 0.35s linear infinite;
+}
+
+/* 10-spoke rims: the gaps between spokes show through. */
+.spokes {
+  stroke: var(--accent-red);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.body {
+  animation: bob 0.18s ease-in-out infinite alternate;
+}
+
+/* Wind streaks run backward over the car along each path. */
+.wind {
+  fill: none;
+  stroke: var(--accent-red);
+  stroke-linecap: round;
+  stroke-width: 1.6;
+  stroke-dasharray: 17 400;
+  opacity: 0;
+  animation: wind 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.wind2 {
+  animation-delay: -0.8s;
+}
+
+.wind3 {
+  animation-delay: -1.6s;
+}
+
+/* Speed lines behind the car. */
+.speed {
+  opacity: 0;
+  animation: whoosh 0.9s ease-out infinite;
+}
+
+.speed2 {
+  animation-delay: -0.3s;
+}
+
+.speed3 {
+  animation-delay: -0.6s;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes wind {
+  0% {
+    stroke-dashoffset: 28.5;
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 0.6;
+  }
+  100% {
+    stroke-dashoffset: -111.5;
+    opacity: 0;
+  }
+}
+
+@keyframes whoosh {
+  0% {
+    transform: translateX(20px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateX(-35px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel,
+  .body,
+  .wind,
+  .speed {
+    animation: none;
+  }
+}

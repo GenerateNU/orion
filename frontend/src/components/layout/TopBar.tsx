@@ -1,7 +1,7 @@
 import { Children, type ComponentPropsWithRef, type ReactNode } from "react";
 import { createLink, type LinkComponent } from "@tanstack/react-router";
 import { cx } from "@utils/classNames";
-import logoUrl from "../../assets/orion-logo.svg";
+import RaceCar from "./RaceCar";
 import styles from "./TopBar.module.css";
 
 type TopBarProps = {
@@ -10,18 +10,22 @@ type TopBarProps = {
   children?: ReactNode;
   // Right-aligned: e.g. Search and Avatar, or a Share Button and Avatar.
   actions?: ReactNode;
+  // Every so often the logo's car drives a lap of the bar and parks again. Only the
+  // Runs calendar turns this on; elsewhere the car stays parked.
+  lap?: boolean;
   className?: string;
 };
 
-// Figma "Top Bar": the Orion logo, then page navigation, then actions.
-export default function TopBar({ children, actions, className }: TopBarProps) {
+// Figma "Top Bar": the Orion logo (wordmark, then the race car parked on its
+// baseline), then page navigation, then actions.
+export default function TopBar({ children, actions, lap = false, className }: TopBarProps) {
   return (
-    <header className={cx(styles.topBar, className)}>
+    <header className={cx(styles.topBar, lap && styles.lapping, className)}>
       <span className={styles.logo}>
-        <img src={logoUrl} alt="" width={33} height={18} />
-        Orion
+        <span className={styles.wordmark}>Orion</span>
+        <RaceCar className={styles.car} />
       </span>
-      <span className={styles.divider} aria-hidden="true" />
+      {children && <span className={styles.divider} aria-hidden="true" />}
       {children}
       {actions && <div className={styles.actions}>{actions}</div>}
     </header>
