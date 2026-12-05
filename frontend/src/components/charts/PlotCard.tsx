@@ -4,8 +4,8 @@ import { seriesColor } from "./series";
 import styles from "./PlotCard.module.css";
 
 type PlotCardProps = {
-  // The signal, e.g. "Speed".
-  title: string;
+  // The signal, e.g. "Speed": text, or a control such as a button that changes it.
+  title: ReactNode;
   unit?: string;
   // The value under the cursor: one string (Mode=Single, e.g. "33.6"), or one row per
   // compared lap (Mode=Compare), each in its series color.

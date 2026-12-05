@@ -73,9 +73,12 @@ export default function RunsView() {
   const undatedCount = useMemo(() => runRows.filter((row) => !runDayKey(row)).length, [runRows]);
 
   const today = toDayKey(new Date());
-  const selectedDay = search.day ?? null;
+  // The day panel is open by default, on today, even when it has no runs.
+  const selectedDay = search.closed ? null : (search.day ?? today);
   const month = search.month ?? (selectedDay ? monthOfDay(selectedDay) : toMonthKey(new Date()));
   const dayRuns = (selectedDay && runsByDay.get(selectedDay)) || NO_RUNS;
+  // A lone run is selected straight away (also on the default day, which has no ?run).
+  const selectedRunId = search.run ?? (dayRuns.length === 1 ? dayRuns[0].runId : null);
 
   // In-page selection replaces the history entry; opening a dashboard pushes one.
   const setSearch = useCallback(
@@ -86,7 +89,7 @@ export default function RunsView() {
   const handleSelectDay = useCallback(
     (day: DayKey) => {
       if (day === selectedDay) {
-        setSearch({ month });
+        setSearch({ month, closed: true });
         return;
       }
       // A lone run is selected straight away; with several the user picks one.
@@ -101,8 +104,10 @@ export default function RunsView() {
   );
 
   const handleSelectRun = useCallback(
-    (runId: string) => setSearch({ ...search, run: runId }),
-    [search, setSearch],
+    // The day is written out: the default day (today) isn't in the URL, and a run
+    // without a day would be dropped.
+    (runId: string) => setSearch({ ...search, day: selectedDay ?? undefined, run: runId }),
+    [search, selectedDay, setSearch],
   );
 
   const handleSearchSelect = useCallback(
@@ -213,7 +218,9 @@ export default function RunsView() {
             today={today}
             onSelectDay={handleSelectDay}
             onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
-            onToday={() => setSearch({ ...search, month: toMonthKey(new Date()) })}
+            onMonthSelect={(next) => setSearch({ ...search, month: next })}
+            // Back to today: its month, with its day selected (and the panel open).
+            onToday={() => setSearch({ month: monthOfDay(today), day: today })}
           />
           {selectedDay && (
             <ResizeHandle
@@ -231,11 +238,11 @@ export default function RunsView() {
             <DayRunsPanel
               day={selectedDay}
               runs={dayRuns}
-              selectedRunId={search.run ?? null}
+              selectedRunId={selectedRunId}
               pendingRunId={pendingRunId}
               onSelectRun={handleSelectRun}
               onQueue={handleQueue}
-              onClose={() => setSearch({ month })}
+              onClose={() => setSearch({ month, closed: true })}
             />
           )}
         </div>

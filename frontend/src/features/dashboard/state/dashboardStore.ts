@@ -16,11 +16,15 @@ export type DashboardInteraction = {
   draftWindow: TimeWindow | null;
   // Whether the track map overlays the raw GPS readings on the road.
   showGps: boolean;
+  // The lap last clicked in the lap strip: the one the arrows move. Only means
+  // something while it's among the picked laps (activeLapOf in utils/laps.ts).
+  activeLap: number | null;
 
   setHoverTime: (time: RunTime | null) => void;
   setHoverLap: (lap: number | null) => void;
   setDraftWindow: (window: TimeWindow | null) => void;
   setShowGps: (show: boolean) => void;
+  setActiveLap: (lap: number | null) => void;
 };
 
 export type DashboardStore = StoreApi<DashboardInteraction>;
@@ -33,10 +37,12 @@ export const createDashboardStore = (): DashboardStore =>
     hoverLap: null,
     draftWindow: null,
     showGps: false,
+    activeLap: null,
     setHoverTime: (hoverTime) => set({ hoverTime }),
     setHoverLap: (hoverLap) => set({ hoverLap }),
     setDraftWindow: (draftWindow) => set({ draftWindow }),
     setShowGps: (showGps) => set({ showGps }),
+    setActiveLap: (activeLap) => set({ activeLap }),
   }));
 
 export const DashboardStoreContext = createContext<DashboardStore | null>(null);

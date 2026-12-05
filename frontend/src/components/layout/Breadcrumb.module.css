@@ -14,13 +14,18 @@
   color: var(--text-disabled);
 }
 
+.current {
+  font: var(--type-body-m-medium);
+  color: var(--text-primary);
+}
+
 .mono {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 
+/* Figma: ancestors in Body/M, muted; the current page in Body/M Medium. */
 .link {
-  font-weight: 500;
   color: var(--text-muted);
   text-decoration: none;
 }

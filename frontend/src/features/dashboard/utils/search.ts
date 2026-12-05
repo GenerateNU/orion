@@ -1,11 +1,14 @@
 import type { TimeWindow } from "@features/dashboard/utils/time";
 
 // The dashboard's search params: the selection that survives a refresh and can be
-// shared as a link. Both are lists, written comma-separated (router.tsx):
-// ?t=120000,240000&laps=3,7
+// shared as a link. The windows and laps are lists, written comma-separated
+// (router.tsx): ?t=120000,240000&laps=3,7&p=20,40
 export type DashboardSearch = {
   // Committed time window in RunTime ms; absent means the whole run.
   t?: TimeWindow;
+  // Committed lap percent window (0-100), used while laps are picked (lap mode,
+  // data/useDashboardData.ts useLapMode); absent means the whole lap.
+  p?: TimeWindow;
   // Selected lap ids, ascending.
   laps?: number[];
   // Active graph tab id (state/graphViews.ts); wins over the saved active tab.
@@ -30,6 +33,11 @@ function parseWindow(value: unknown): TimeWindow | undefined {
   return [start, end];
 }
 
+function parsePercentWindow(value: unknown): TimeWindow | undefined {
+  const window = parseWindow(value);
+  return window && window[1] <= 100 ? window : undefined;
+}
+
 function parseLaps(value: unknown): number[] | undefined {
   if (value === undefined) return undefined;
   const laps = [...new Set(toNumbers(value).filter(Number.isInteger))].sort((a, b) => a - b);
@@ -41,6 +49,7 @@ function parseLaps(value: unknown): number[] | undefined {
 export function validateDashboardSearch(search: Record<string, unknown>): DashboardSearch {
   return {
     t: parseWindow(search.t),
+    p: parsePercentWindow(search.p),
     laps: parseLaps(search.laps),
     view: typeof search.view === "string" && search.view ? search.view : undefined,
   };

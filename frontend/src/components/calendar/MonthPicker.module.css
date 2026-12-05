@@ -1,0 +1,73 @@
+/* The heading itself (Heading/H2, tracked −0.5%) as a button, with a chevron. A
+   fixed width and tabular digits, so the arrows after it don't move. */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 5.5em;
+  margin: 0 var(--space-1) 0 0;
+  padding: 0 var(--space-1);
+  font: var(--type-heading-h2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.trigger svg {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.trigger:hover,
+.trigger[data-state="open"] {
+  background: var(--bg-hover);
+}
+
+/* The Menu's popover surface (Menu.module.css). */
+.popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 264px;
+  padding: var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+  z-index: 100;
+}
+
+.yearRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Heading/H3 */
+.year {
+  font: var(--type-heading-h3);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+/* The month shown: the calendar's selected-day look (CalendarDay). Two classes to
+   beat the ghost Button's own color and hover. */
+.months .selected,
+.months .selected:hover {
+  color: var(--text-brand);
+  background: var(--accent-red-subtle);
+  border-color: var(--border-brand);
+}

@@ -10,6 +10,9 @@ export const StateDataResponseSchema = z.object({
   time: EpochTimesSchema,
   // [latitude, longitude], same length as `time`.
   positions: z.array(z.tuple([z.number(), z.number()])),
+  // How far around the run's ideal lap each position is (0-100), same length as
+  // `time`; null off track, or when the pipeline hasn't computed lap percents.
+  lap_percent: z.array(z.number().nullable()).default([]),
 });
 
 export type StateDataResponse = z.infer<typeof StateDataResponseSchema>;
