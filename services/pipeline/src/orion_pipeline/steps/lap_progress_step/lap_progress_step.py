@@ -2,7 +2,7 @@ from collections.abc import Iterator
 
 import pandas as pd
 
-from orion_core.laps.ideal_lap import ideal_lap_for_run, with_lap_ids
+from orion_core.laps.ideal_lap import ideal_lap_for_run, label_positions_by_lap
 from orion_core.queries.orion_queries import select_estimated_positions, select_laps
 from orion_pipeline.clients.oriondb_client import OrionDBClient
 from orion_pipeline.runner.run_context import RunContext
@@ -46,9 +46,9 @@ class LapProgressStep(PipelineStep):
             return
         positions = self.reader.read_frame(select_estimated_positions(ctx.run_id))
         # The same two steps as the backend's GET /runs/{run_id}/ideal-lap
-        # (with_lap_ids here, ideal_lap_for_run in `transform`), so it draws
+        # (label_positions_by_lap here, ideal_lap_for_run in `transform`), so it draws
         # exactly the ideal lap measured along here.
-        yield with_lap_ids(positions, laps)
+        yield label_positions_by_lap(positions, laps)
 
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
         """Build the ideal lap, then measure every position along it.

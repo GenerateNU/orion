@@ -2,7 +2,7 @@
 
 Shared by the pipeline (lap_progress_step, which measures every position along it)
 and the backend (GET /runs/{run_id}/ideal-lap, which draws it). Both build it the
-same way, from the same rows: `with_lap_ids`, then `ideal_lap_for_run`. See
+same way, from the same rows: `label_positions_by_lap`, then `ideal_lap_for_run`. See
 docs/lap_progress.md.
 
 Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
@@ -107,7 +107,7 @@ class RunIdealLap:
     origin_lon: float
 
 
-def with_lap_ids(positions: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
+def label_positions_by_lap(positions: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
     """The run's positions, each with the `lap_id` of the lap it falls in.
 
     Args:
@@ -123,7 +123,7 @@ def with_lap_ids(positions: pd.DataFrame, laps: pd.DataFrame) -> pd.DataFrame:
 
 
 def ideal_lap_for_run(positions: pd.DataFrame) -> RunIdealLap | None:
-    """The run's ideal lap, from its positions with their laps (`with_lap_ids`).
+    """The run's ideal lap, from its positions with their laps (`label_positions_by_lap`).
 
     Args:
         positions: `time`, `lattitude`, `longitude` and `lap_id` of every
