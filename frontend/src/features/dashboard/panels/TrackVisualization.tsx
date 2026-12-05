@@ -18,8 +18,8 @@ type PointerHandler = (e: ReactPointerEvent<SVGSVGElement>) => void;
 
 export interface TrackVisualizationProps {
   svgRef: RefObject<SVGSVGElement | null>;
-  // The hover marker for other panels' hover time; TrackMap moves it directly.
-  ghostRef: RefObject<SVGCircleElement | null>;
+  // A faded copy of the car at the charts' hover point; TrackMap moves it directly.
+  ghostRef: RefObject<SVGGElement | null>;
   // The drawing's size in SVG units; also sets the element's aspect ratio.
   viewSize: { width: number; height: number };
   // Path `d` strings, in SVG units: the whole run, its dropouts, the window.
@@ -247,7 +247,10 @@ export const TrackVisualization = memo(function TrackVisualization({
       <EdgeHandle tick={edges[0]} role="start" />
       <EdgeHandle tick={edges[1]} role="end" />
 
-      <circle ref={ghostRef} className={styles.ghost} r={1.3} visibility="hidden" />
+      {/* Under the real car, so the car stays on top and grabbable. */}
+      <g ref={ghostRef} className={styles.ghost} visibility="hidden">
+        <RaceCar />
+      </g>
 
       <g
         className={styles.car}

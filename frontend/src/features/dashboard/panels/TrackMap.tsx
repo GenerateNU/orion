@@ -12,6 +12,8 @@ import {
 } from "@features/dashboard/data/useDashboardData";
 import {
   useActiveLap,
+  useDashboardActions,
+  useHoverPercentSubscription,
   useHoverTimeSubscription,
   usePercentWindow,
   useSelectedLaps,
@@ -38,6 +40,7 @@ import {
   tickAt,
   trackPath,
   windowPath,
+  wrapPercent,
 } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
@@ -99,7 +102,7 @@ function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
 // every picked lap highlights the same stretch, and the charts zoom to it.
 export function TrackMap() {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const ghostRef = useRef<SVGCircleElement | null>(null);
+  const ghostRef = useRef<SVGGElement | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const [dragMode, setDragMode] = useState<DragMode | null>(null);
 
@@ -245,6 +248,20 @@ export function TrackMap() {
     return a === null || b === null ? null : [Math.min(a, b), Math.max(a, b)];
   }, [track, selection, lapScope, dragMode, committedPercent, idealShape, idealSelection]);
 
+  // While the car is dragged, the charts mark where it is (carCursor), in their x
+  // units: run time, or lap percent in lap mode.
+  const { setCarCursor } = useDashboardActions();
+  const carCursor = useMemo((): number | null => {
+    if (dragMode !== "car") return null;
+    if (idealShape) return idealSelection.center;
+    if (!track || !selection) return null;
+    return lapScope
+      ? lapPercentAt(track, lapScope.lap, selection.center, lapScope.lapPercent)
+      : selection.center;
+  }, [dragMode, idealShape, idealSelection, track, selection, lapScope]);
+  useEffect(() => setCarCursor(carCursor), [carCursor, setCarCursor]);
+  useEffect(() => () => setCarCursor(null), [setCarCursor]);
+
   const idealPath = useMemo(() => (idealShape ? idealLapPath(idealShape) : ""), [idealShape]);
   const idealTrack = useMemo(
     () =>
@@ -294,17 +311,25 @@ export function TrackMap() {
       });
   }, [track, lapScope, laps, selectedLaps, percentWindow]);
 
-  // Hover from other panels (charts) shows as a faint ghost marker. Moved
-  // directly, not through React state, so the map doesn't re-render per frame.
-  useHoverTimeSubscription((t) => {
+  // Hover in the charts shows as a faded ghost car, pointing along the track.
+  // Moved directly, not through React state, so the map doesn't re-render per frame.
+  const placeGhost = (at: { x: number; y: number; heading: number } | null) => {
     const ghost = ghostRef.current;
-    if (!ghost || !track) return;
-    const pos = positionAt(track, t);
-    ghost.setAttribute("visibility", pos ? "visible" : "hidden");
-    if (pos) {
-      ghost.setAttribute("cx", String(pos.x));
-      ghost.setAttribute("cy", String(pos.y));
-    }
+    if (!ghost) return;
+    ghost.setAttribute("visibility", at ? "visible" : "hidden");
+    if (at) ghost.setAttribute("transform", `translate(${at.x} ${at.y}) rotate(${at.heading})`);
+  };
+  // Time charts: the run time, hidden where there's no fix (outside the run, in a dropout).
+  useHoverTimeSubscription((t) => {
+    if (!track || t === null || !positionAt(track, t)) return placeGhost(null);
+    const pos = anchorAt(track, t);
+    placeGhost({ ...pos, heading: headingAt(track, pos) });
+  });
+  // Lap charts: the lap percent, on the ideal lap the car rides in lap mode.
+  useHoverPercentSubscription((percent) => {
+    if (!idealShape || percent === null) return placeGhost(null);
+    const at = wrapPercent(percent);
+    placeGhost({ ...idealPointAt(idealShape, at), heading: idealHeadingAt(idealShape, at) });
   });
 
   const endDrag = useCallback(() => {
