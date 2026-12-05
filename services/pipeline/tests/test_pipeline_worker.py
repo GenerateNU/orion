@@ -25,19 +25,16 @@ class FakeQueue:
 
 
 class FakeRunner:
-    """Records which runner method the worker called."""
+    """Records what the worker asked the runner to run."""
 
     def __init__(self):
-        self.calls: list[tuple[str, ...]] = []
+        self.calls: list[tuple[str, str | None]] = []
 
-    def run_all(self, run_id: str) -> None:
-        self.calls.append(("run_all", run_id))
-
-    def run_from(self, run_id: str, start_step: str) -> None:
-        self.calls.append(("run_from", run_id, start_step))
+    def run(self, run_id: str, start_step: str | None = None) -> None:
+        self.calls.append((run_id, start_step))
 
 
-def run_one_job(step: str | None) -> list[tuple[str, ...]]:
+def run_one_job(step: str | None) -> list[tuple[str, str | None]]:
     """Have the worker process one job, then return the runner calls it made."""
     queue = FakeQueue(PipelineRun(id=1, run_id="run-1", step=step))
     runner = FakeRunner()
@@ -48,8 +45,8 @@ def run_one_job(step: str | None) -> list[tuple[str, ...]]:
 
 
 def test_job_with_a_step_runs_from_that_step():
-    assert run_one_job("state_step") == [("run_from", "run-1", "state_step")]
+    assert run_one_job("state_step") == [("run-1", "state_step")]
 
 
 def test_job_without_a_step_runs_the_whole_pipeline():
-    assert run_one_job(None) == [("run_all", "run-1")]
+    assert run_one_job(None) == [("run-1", None)]

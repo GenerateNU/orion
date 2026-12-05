@@ -13,7 +13,7 @@ from orion_pipeline.steps.step_registry import STEPS
 from orion_pipeline.worker.pipeline_worker import PipelineWorker
 
 
-def main() -> None:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="orion-pipeline")
     commands = parser.add_subparsers(dest="command", required=True)
     api = commands.add_parser("api", help="Serve the trigger/status API")
@@ -29,8 +29,11 @@ def main() -> None:
         choices=list(STEPS),
         help="Start at this step and run every step after it (default: all steps)",
     )
-    args = parser.parse_args()
+    return parser
 
+
+def main() -> None:
+    args = _build_parser().parse_args()
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
     if args.command == "api":
@@ -43,10 +46,8 @@ def main() -> None:
     elif args.command == "worker":
         queue = JobQueue(make_sync_engine(settings.orion_database_url))
         PipelineWorker(queue, PipelineRunner(settings)).run_forever()
-    elif args.start_step:
-        PipelineRunner(settings).run_from(args.run_id, args.start_step)
     else:
-        PipelineRunner(settings).run_all(args.run_id)
+        PipelineRunner(settings).run(args.run_id, args.start_step)
 
 
 if __name__ == "__main__":
