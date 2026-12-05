@@ -77,9 +77,39 @@ function startLabel(tick: Tick) {
   } as const;
 }
 
-// An arrow pointing along +x (rotated to the heading), centred on the car's
-// position, in SVG units.
-const CAR_ARROW = "M2.6 0 L-1.9 2.1 L-0.9 0 L-1.9 -2.1 Z";
+// A top-down open-wheel race car pointing along +x (rotated to the heading),
+// centred on the car's position, in SVG units: about 6 long and 3.3 wide, drawn
+// at 1.5x (RaceCar).
+const CAR_BODY =
+  "M3 0 L2 0.35 L0.9 0.45 L0.5 0.95 L-1.4 0.95 L-1.8 0.5 L-2.3 0.5 " +
+  "L-2.3 -0.5 L-1.8 -0.5 L-1.4 -0.95 L0.5 -0.95 L0.9 -0.45 L2 -0.35 Z";
+// Each tyre's [x, y] corner; front tyres are narrower than the rears.
+const CAR_FRONT_TYRES = [
+  [1, 0.85],
+  [1, -1.45],
+] as const;
+const CAR_REAR_TYRES = [
+  [-1.9, 1.05],
+  [-1.9, -1.7],
+] as const;
+
+function RaceCar() {
+  return (
+    <g className={styles.carShape} transform="scale(1.5)">
+      {CAR_FRONT_TYRES.map(([x, y]) => (
+        <rect key={y} className={styles.carTyre} x={x} y={y} width={0.8} height={0.6} rx={0.15} />
+      ))}
+      {CAR_REAR_TYRES.map(([x, y]) => (
+        <rect key={y} className={styles.carTyre} x={x} y={y} width={1} height={0.65} rx={0.15} />
+      ))}
+      {/* Front and rear wings. */}
+      <rect className={styles.carBody} x={2.1} y={-1.4} width={0.45} height={2.8} rx={0.1} />
+      <rect className={styles.carBody} x={-2.9} y={-1.3} width={0.6} height={2.6} rx={0.1} />
+      <path className={styles.carBody} d={CAR_BODY} />
+      <ellipse className={styles.carCockpit} cx={0.1} rx={0.5} ry={0.3} />
+    </g>
+  );
+}
 
 // The start line as a chequered flag strip (Figma "Track · S/F"): two rows of
 // squares across the track, alternating light and dark, centred on the line. In
@@ -225,8 +255,8 @@ export const TrackVisualization = memo(function TrackVisualization({
         transform={`translate(${car.x} ${car.y}) rotate(${car.heading})`}
       >
         <title>Drag to move the window</title>
-        <circle className={styles.carHalo} r={3.8} />
-        <path className={styles.carBody} d={CAR_ARROW} />
+        <circle className={styles.carHalo} r={5.7} />
+        <RaceCar />
         <circle className={styles.hitArea} r={car.hitRadius} />
       </g>
     </svg>

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Layers, MoreHorizontal, Plus } from "lucide-react";
 import Button from "@components/ui/Button";
 import EmptyState from "@components/ui/EmptyState";
@@ -50,13 +50,19 @@ export default function SensorChartsPanel({ height = 176 }: { height?: number })
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  if (isLoading) return <LoadingState message="Loading graph tabs…" />;
-
   const { tabs } = views;
   const active =
     tabs.find((tab) => tab.id === view) ??
     tabs.find((tab) => tab.id === views.activeTabId) ??
     tabs[0];
+
+  // Point ?view= at the tab on screen when it's missing or stale, so the URL (and
+  // a shared link) always names it.
+  useEffect(() => {
+    if (!isLoading && active.id !== view) setGraphView(active.id);
+  }, [isLoading, active.id, view, setGraphView]);
+
+  if (isLoading) return <LoadingState message="Loading graph tabs…" />;
 
   const selectTab = (tabId: string) => {
     views.setActiveTab(tabId);

@@ -13,6 +13,7 @@ import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
 import LapStrip from "@features/dashboard/panels/LapStrip";
+import ShareButton from "@features/dashboard/panels/ShareButton";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
@@ -48,7 +49,7 @@ function RunDashboard() {
   const breadcrumb = (
     <>
       <h1 className="sr-only">{runCrumb(runId, run)}</h1>
-      <TopBar className={styles.topBar}>
+      <TopBar className={styles.topBar} actions={<ShareButton />}>
         <Breadcrumb>
           <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
           <BreadcrumbCurrent>{runCrumb(runId, run)}</BreadcrumbCurrent>

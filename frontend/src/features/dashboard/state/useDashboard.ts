@@ -20,7 +20,8 @@ import {
 // The dashboard's state API. Panels read and change shared state only through
 // these hooks, so a field can move between the URL and the store without
 // touching any panel:
-//   URL search params  laps, committed windows (durable, shareable, back/forward)
+//   URL search params  laps, active lap, committed windows, graph tab
+//                      (durable, shareable, back/forward)
 //   dashboardStore     hover, draft window     (transient, up to once a frame)
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
@@ -41,7 +42,7 @@ export const useSelectedLaps = (): readonly number[] =>
 // The picked lap the lap strip's arrows move; null on the whole run.
 export const useActiveLap = (): number | null => {
   const selected = useSelectedLaps();
-  const active = useStore(useDashboardStoreApi(), (state) => state.activeLap);
+  const active = dashboardRoute.useSearch({ select: (search) => search.lap ?? null });
   return activeLapOf(selected, active);
 };
 
@@ -138,15 +139,19 @@ export const useDashboardActions = () => {
     };
 
     // Lap changes add a history entry, so Back undoes them.
-    // At least one lap always stays picked, so an empty list is ignored.
-    const setLaps = (lapIds: readonly number[], replace = false) => {
+    // At least one lap always stays picked, so an empty list is ignored. The
+    // active lap is written in the same navigation, kept only among 2+ picked laps.
+    const setLaps = (lapIds: readonly number[], active?: number, replace = false) => {
       const laps = [...new Set(lapIds)].sort((a, b) => a - b);
       if (laps.length === 0) return;
       store.getState().setDraftWindow(null);
+      const lap =
+        laps.length > 1 && active !== undefined && laps.includes(active) ? active : undefined;
       navigate({
         search: (prev: DashboardSearch): DashboardSearch => ({
           ...prev,
           laps,
+          lap,
           t: windowForLaps(laps, prev.t),
         }),
         replace,
@@ -183,11 +188,11 @@ export const useDashboardActions = () => {
 
     return {
       // Selecting laps also zooms to their span. An empty list is ignored: at
-      // least one lap stays picked.
-      selectLaps: (lapIds: readonly number[]) => setLaps(lapIds),
+      // least one lap stays picked. `active` is the lap the arrows move next.
+      selectLaps: (lapIds: readonly number[], active?: number) => setLaps(lapIds, active),
       // The lap picked when the dashboard opens with none in the URL. Replaces the
       // history entry, so Back doesn't return to "no lap".
-      selectDefaultLap: (lapId: number) => setLaps([lapId], true),
+      selectDefaultLap: (lapId: number) => setLaps([lapId], lapId, true),
       // While a brush is dragged: panels redraw from loaded data, nothing is fetched.
       previewWindow: (window: TimeWindow) => store.getState().setDraftWindow(window),
       // On release: clamped, written to the URL, and the detail data fetched.
@@ -206,7 +211,6 @@ export const useDashboardActions = () => {
       setHoverTime: (time: RunTime | null) => store.getState().setHoverTime(time),
       setHoverLap: (lap: number | null) => store.getState().setHoverLap(lap),
       setShowGps: (show: boolean) => store.getState().setShowGps(show),
-      setActiveLap: (lap: number | null) => store.getState().setActiveLap(lap),
     };
   }, [runId, navigate, store, queryClient]);
 };
