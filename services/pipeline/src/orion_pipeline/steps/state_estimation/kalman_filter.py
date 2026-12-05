@@ -1,34 +1,32 @@
+import logging
 from collections.abc import Callable
 
 import numpy as np
 
-from orion_pipeline.steps.state_estimation.physics_model import PhysicsModel
+from orion_pipeline.steps.state_estimation.ctra_model import CTRAModel
 from orion_pipeline.steps.state_estimation.state import THETA, wrap_angle
+
+logger = logging.getLogger(__name__)
+
+# Floor for P's eigenvalues when repairing a covariance that lost definiteness
+MIN_EIGENVALUE = 1e-9
 
 
 class UnscentedKalmanFilter:
     """Unscented Kalman filter over the car's state (layout in state.py).
 
-    Pushes 2n + 1 sigma points through the physics model instead of
-    linearizing it. Each sensor is applied as its own update.
-
-    Args:
-        model: The physics model
-        x0: starting state
-        P0: Starting uncertainty
-        alpha: spread around current state
-        beta: shape of error based on prior distribution
-        kappa: spread
+    Pushes 2n + 1 sigma points through the model instead of linearizing it.
+    alpha sets their spread, beta = 2 suits Gaussian errors, and kappa is extra spread.
     """
 
     def __init__(
         self,
-        model: PhysicsModel,
+        model: CTRAModel,
         x0: np.ndarray,
         P0: np.ndarray,
-        alpha: float = 0.5,
-        beta: float = 2.0,
-        kappa: float = 0.0,
+        alpha: float,
+        beta: float,
+        kappa: float,
     ) -> None:
         self.model = model
         self.x = np.array(x0, dtype=np.float64)
@@ -44,11 +42,8 @@ class UnscentedKalmanFilter:
         self.Wc[0] = lam / self.c + (1 - alpha**2 + beta)
 
     def predict(self, dt: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Move the state forward dt seconds.
-
-        Returns copies of (x_pred, P_pred, C) for the smoother, where C is the
-        cross covariance between the old and the moved sigma points.
-        """
+        """Move the state forward dt seconds. Returns (x_pred, P_pred, cross
+        covariance of old and moved points) for the smoother."""
         sigmas = self._sigma_points()
         moved = self.model.predict_forward(sigmas, dt)
 
@@ -63,18 +58,10 @@ class UnscentedKalmanFilter:
         return x_pred.copy(), P_pred.copy(), C
 
     def update(
-        self,
-        z: np.ndarray,
-        h: Callable[[np.ndarray], np.ndarray],
-        R: np.ndarray,
-        gate: float | None = None,
-    ) -> bool:
-        """Correct the state with one sensor's measurement.
-
-        z (m,) is the reading, h maps states (N, n) -> (N, m), R (m, m) is the
-        sensor noise. If gate is set, readings with NIS above it are skipped.
-        Returns whether the reading was applied.
-        """
+        self, z: np.ndarray, h: Callable[[np.ndarray], np.ndarray], R: np.ndarray
+    ) -> None:
+        """Correct the state with reading z, where h maps states (N, n) -> (N, m)
+        and R is the reading's noise covariance."""
         sigmas = self._sigma_points()
         Z = h(sigmas)
 
@@ -84,26 +71,31 @@ class UnscentedKalmanFilter:
 
         S = self._weighted_cov(dZ, dZ) + R
         Pxz = self._weighted_cov(dX, dZ)
-
-        y = z - z_hat
-        if gate is not None and y @ np.linalg.solve(S, y) > gate:
-            return False
-
         K = np.linalg.solve(S, Pxz.T).T
 
-        self.x = self.x + K @ y
+        self.x = self.x + K @ (z - z_hat)
         self.x[THETA] = wrap_angle(self.x[THETA])
 
         self.P = self.P - K @ S @ K.T
         self.P = (self.P + self.P.T) / 2
-        return True
 
     def _sigma_points(self) -> np.ndarray:
         """2n + 1 points around x: x, then x +/- each column of chol(c P)."""
-        L = np.linalg.cholesky(self.c * self.P)
+        try:
+            L = np.linalg.cholesky(self.c * self.P)
+        except np.linalg.LinAlgError:
+            self._repair_covariance()
+            L = np.linalg.cholesky(self.c * self.P)
         sigmas = np.vstack([self.x, self.x + L.T, self.x - L.T])
         sigmas[:, THETA] = wrap_angle(sigmas[:, THETA])
         return sigmas
+
+    def _repair_covariance(self) -> None:
+        """Clamp P's eigenvalues to a small positive floor after rounding broke it."""
+        logger.warning("UKF covariance lost positive definiteness; repairing it.")
+        eigenvalues, eigenvectors = np.linalg.eigh((self.P + self.P.T) / 2)
+        eigenvalues = np.clip(eigenvalues, MIN_EIGENVALUE, None)
+        self.P = eigenvectors @ np.diag(eigenvalues) @ eigenvectors.T
 
     def _state_mean(self, sigmas: np.ndarray) -> np.ndarray:
         """Weighted mean of states, averaging heading as offsets from the center point."""

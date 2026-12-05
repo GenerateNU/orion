@@ -14,7 +14,10 @@ from orion_pipeline.steps.state_estimation.state import (
     A,
     V,
 )
-from orion_pipeline.steps.state_estimation.state_model_config import PhysicsModelConfig
+from orion_pipeline.steps.state_estimation.state_model_config import (
+    CTRAConfig,
+    UKFConfig,
+)
 
 DT = 0.01
 GPS_STD_M = 1.5
@@ -32,8 +35,14 @@ def speed(states):
 
 @pytest.fixture
 def model() -> CTRAModel:
-    return CTRAModel(
-        PhysicsModelConfig("ctra", {"sigma_jerk": 1.0, "sigma_alpha": 0.1})
+    # The fake car follows CTRA exactly, so there's no unexplained position drift
+    return CTRAModel(CTRAConfig(sigma_jerk=1.0, sigma_alpha=0.1, sigma_pos=0.0))
+
+
+def make_filter(model, x0, P) -> UnscentedKalmanFilter:
+    cfg = UKFConfig()
+    return UnscentedKalmanFilter(
+        model, x0, P, alpha=cfg.alpha, beta=cfg.beta, kappa=cfg.kappa
     )
 
 
@@ -50,7 +59,7 @@ def drive(model, truth, steps, seed=0, turn_at=None, turn_rate=0.0):
     """
     rng = np.random.default_rng(seed)
     truth = truth.copy()
-    ukf = UnscentedKalmanFilter(model, truth.copy(), P0)
+    ukf = make_filter(model, truth.copy(), P0)
 
     true_states, estimates = [], []
     for k in range(steps):
@@ -63,14 +72,12 @@ def drive(model, truth, steps, seed=0, turn_at=None, turn_rate=0.0):
             truth[[V]] + rng.normal(0, SPEED_STD_MPS, 1),
             speed,
             np.array([[SPEED_STD_MPS**2]]),
-            gate=6.63,
         )
         if k % 10 == 0:
             ukf.update(
                 truth[[PX, PY]] + rng.normal(0, GPS_STD_M, 2),
                 gps,
                 np.eye(2) * GPS_STD_M**2,
-                gate=9.21,
             )
 
         true_states.append(truth.copy())
@@ -132,3 +139,15 @@ def test_turn_after_driving_straight(model):
     assert errors[1000:1300].max() < 5.0  # doesn't get lost turning in
     assert np.median(errors[1500:]) < 2.0  # settles back onto the path
     assert np.median(est[1250:1350, OMEGA]) > 0.25  # has noticed the turn by ~3 s
+
+
+def test_covariance_that_lost_definiteness_is_repaired(model):
+    # Rounding can leave a tiny negative eigenvalue; that used to fail the run
+    P = P0.copy()
+    P[THETA, THETA] = -1e-12
+    ukf = make_filter(model, make_state(v=15.0), P)
+
+    ukf.predict(DT)
+
+    assert np.all(np.isfinite(ukf.P))
+    assert np.linalg.eigvalsh(ukf.P).min() > 0

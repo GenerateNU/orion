@@ -1,6 +1,6 @@
 """Helpers for the lap progress step (see docs/lap_progress.md).
 
-Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
+Positions are numpy arrays of local x/y meters (see `orion_pipeline.geo.to_local_xy`), in time order.
 """
 
 from collections.abc import Sequence
@@ -13,9 +13,8 @@ from numpy.typing import NDArray
 from scipy.interpolate import splev, splprep
 from scipy.spatial import cKDTree
 
-from orion_pipeline.steps.lap_step.lap_utils import distance_driven, headings
+from orion_pipeline.geo import FloatArray, distance_driven, headings
 
-FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.int64]
 
 # Distance between the points of the ideal lap, in meters.
@@ -52,10 +51,7 @@ class IdealLap:
 
 
 def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
-    """The `lap_id` of the lap each time falls in.
-
-    A lap covers [start_time, end_time), and the last lap also covers its end.
-    """
+    """The `lap_id` each time falls in; laps are [start, end), the last also includes its end."""
     starts = laps["start_time"].to_numpy()
     index = np.searchsorted(starts, times.to_numpy(), side="right") - 1
     lap_ids = laps["lap_id"].to_numpy(dtype=np.int64)
@@ -91,9 +87,7 @@ def build_ideal_lap(
 
 
 def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> list[IdealLap]:
-    """Every lap but the first (it starts in the pits) and the last (it stops
-    wherever the run stops), resampled, minus merged laps: those longer than
-    `MAX_LAP_LENGTH_RATIO` times the median."""
+    """Laps other than the first and last, resampled, without merged (too-long) laps."""
     middle_ids = np.unique(lap_ids)[1:-1]
     laps = [resample(x[lap_ids == i], y[lap_ids == i]) for i in middle_ids]
     if not laps:
@@ -121,12 +115,7 @@ def resample(
 
 
 def find_medoid(laps: Sequence[IdealLap]) -> int:
-    """The index of the lap the other laps are closest to, on average: the most
-    typical line.
-
-    For each lap, every point of the other laps is measured to its nearest point
-    on it, and the lap with the smallest average distance wins.
-    """
+    """Index of the lap the other laps' points are closest to, on average."""
     if len(laps) == 1:
         return 0
 
@@ -148,11 +137,7 @@ def mean_distance(path: IdealLap, x: FloatArray, y: FloatArray) -> float:
 
 
 def smooth_loop(path: IdealLap) -> IdealLap:
-    """`path` through a periodic smoothing spline, resampled from its first point.
-
-    The spline strays from the path's points by about `SMOOTHING_M` (RMS), which
-    irons out jitter and small hooks without moving the line.
-    """
+    """`path` through a periodic spline that irons out jitter (~`SMOOTHING_M` RMS), resampled."""
     # A periodic spline treats its last point as the first, so close the loop.
     xc, yc = np.append(path.x, path.x[0]), np.append(path.y, path.y[0])
     tck, _ = splprep([xc, yc], s=len(path.x) * SMOOTHING_M**2, per=1)
@@ -163,12 +148,7 @@ def smooth_loop(path: IdealLap) -> IdealLap:
 
 
 def distance_along(ideal: IdealLap, x: FloatArray, y: FloatArray) -> FloatArray:
-    """Meters along the ideal lap to each point.
-
-    Each point is matched to its nearest ideal lap point, where heading counts too
-    (see `HEADING_WEIGHT_M`), then placed along the ideal lap's direction there, so
-    the distance changes smoothly instead of in `SPACING_M` steps.
-    """
+    """Meters along the ideal lap to each point, matched by position and heading."""
     hx, hy = headings(x, y)
     tx, ty = loop_directions(ideal)
     w = HEADING_WEIGHT_M
@@ -191,22 +171,17 @@ def loop_directions(path: IdealLap) -> tuple[FloatArray, FloatArray]:
 def lap_percents(
     s: FloatArray, times: pd.Series, lap_ids: IntArray, length_m: float
 ) -> FloatArray:
-    """Turn meters along the ideal lap into 0-100% of each lap.
-
-    Within a lap the percentage never goes back: each point is compared to the
-    lap's progress so far, and only moves it forward. A match further ahead than
-    the car could have driven since then (`MAX_SPEED_MPS`, `JUMP_MARGIN_M`) is a bad
-    match, so that point keeps the previous percentage.
-    """
+    """Meters along the ideal lap -> 0-100% of each lap, never going backward."""
+    # A match further ahead than the car could have driven is ignored.
     time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
     progress = np.empty(len(s))
     progress_m = progress_time = 0.0
     for i in range(len(s)):
         if i == 0 or lap_ids[i] != lap_ids[i - 1]:
-            # A lap starts at the line, so a point more than half a lap "ahead" is
-            # really just before the line.
-            progress_m = s[i] - length_m if s[i] > length_m / 2 else s[i]
-            progress_time = time_s[i]
+            progress_m, progress_time = (
+                _progress_at_lap_start(s[i], length_m),
+                time_s[i],
+            )
         else:
             ahead = wrap_around_lap(s[i] - progress_m, length_m)
             reachable = MAX_SPEED_MPS * (time_s[i] - progress_time) + JUMP_MARGIN_M
@@ -214,6 +189,11 @@ def lap_percents(
                 progress_m, progress_time = progress_m + ahead, time_s[i]
         progress[i] = progress_m
     return np.clip(100.0 * progress / length_m, 0.0, 100.0)
+
+
+def _progress_at_lap_start(s: float, length_m: float) -> float:
+    """A lap starts at the line, so a point over half a lap "ahead" is just before it."""
+    return s - length_m if s > length_m / 2 else s
 
 
 def wrap_around_lap(d: float, length_m: float) -> float:

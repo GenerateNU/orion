@@ -11,7 +11,9 @@ class CleanedData(Base):
 
     __tablename__ = "cleaned_data"
 
-    run_id: Mapped[str] = mapped_column(String, primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        String, ForeignKey("runs.run_id", ondelete="CASCADE"), primary_key=True
+    )
     time: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
     sensor: Mapped[str] = mapped_column(
         String, ForeignKey("sensors.sensor"), primary_key=True
