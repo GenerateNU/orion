@@ -94,7 +94,10 @@ proxies `/api/*` to the backend instead.
 | `sensors`             | Our clean sensor names and units                                      |
 | `sensor_sources`      | Maps each Penelope `raw_tag` (`dataTypeName`) to a sensor             |
 | `cleaned_data`        | Output of the clean step: `run_id, time, sensor, values`              |
-| `estimated_car_state` | Output of state estimation (step not implemented yet)                 |
+| `estimated_car_state` | Output of state estimation: `run_id, time, lattitude, longitude`      |
+| `laps`                | Output of the lap step: `run_id, lap_id, start_time, end_time`        |
+| `lap_progress`        | Output of the lap progress step: `run_id, time, lap_id, lap_percent`  |
+| `graph_tabs`          | One row (`id` 1): the dashboard's graph tabs as JSONB, shared by everyone |
 
 Naming: **`run_id`** (a string) identifies a run everywhere. **`raw_tag`** is Penelope's
 name for a sensor, and **`sensor`** is our cleaned name for it.
@@ -141,7 +144,9 @@ Penelope return 503, and the run list just omits Penelope's run times.
 | `GET /penelope/runs`                | Penelope, each run flagged `processed` |
 | `GET /sensors`                      | Penelope      |
 | `GET /runs/{run_id}/sensors/data`   | Penelope      |
+| `GET /runs/{run_id}/laps/sensors/data` | Penelope, windowed by lap percent, each reading tagged with its `lap_percent` from OrionDB `lap_progress` |
 | `GET /runs/{run_id}/state`          | OrionDB `estimated_car_state` |
+| `GET/PUT /graph-tabs`               | OrionDB `graph_tabs`; `PUT` replaces the whole list |
 | `POST/GET /pipeline/runs`, `GET /pipeline/runs/{id}` | forwarded to the pipeline API |
 
 The backend **never runs pipeline code**. It reaches the pipeline over HTTP (`PIPELINE_API_URL`).
@@ -153,8 +158,8 @@ All three entry points are in one CLI, `orion-pipeline`:
 | Command                          | What it does                                                       |
 | -------------------------------- | ------------------------------------------------------------------ |
 | `orion-pipeline api`             | Thin async FastAPI app: enqueue a job, list/get jobs. Never runs pandas. |
-| `orion-pipeline worker`          | Sync loop: claim the oldest queued job, run every step, mark it finished/failed |
-| `orion-pipeline run <run_id>`    | Run the whole pipeline for one run in the foreground (debugging, backfills). `make pipeline-run RUN_ID=…` |
+| `orion-pipeline worker`          | Sync loop: claim the oldest queued job, run its steps, mark it finished/failed |
+| `orion-pipeline run <run_id> [--from <step>]` | Run the pipeline for one run in the foreground (debugging, backfills); `--from` starts at that step. `make pipeline-run RUN_ID=…` |
 
 ```
 api/       trigger/status API (pipeline_api.py + routes/)
@@ -171,7 +176,8 @@ How a job flows:
    the pipeline API inserts a `queued` row into `pipeline_runs`. If the run
    already has a queued or running job, it returns 409 instead.
 2. The worker claims the job with `SELECT … FOR UPDATE SKIP LOCKED` and marks it `running`.
-3. `PipelineRunner` runs every registered step in topological order.
+3. `PipelineRunner` runs the steps in topological order: all of them, or, if the job
+   has a `step`, that step and every step after it (`run_from`).
 4. The job is marked `succeeded`, or `failed` with the error message. The frontend polls its status.
 
 **Steps** subclass `PipelineStep` and are registered with `@register_step`. Each
@@ -181,11 +187,17 @@ idempotent), then `extract` → `transform` → `write` one page at a time
 hand DataFrames to each other. Each step writes its output table, and the next
 step reads that table back, so any step can be re-run on its own.
 
+Re-running a step always re-runs the steps after it too, since they read its
+output. The dashboard's **Run pipeline** button re-runs everything; to start
+from a later step, `POST /runs` with `{"run_id": …, "step": "state_step"}` or use
+`orion-pipeline run <run_id> --from state_step`.
+
 | Step         | Reads                  | Writes                | Status          |
 | ------------ | ---------------------- | --------------------- | --------------- |
 | `clean_step` | Penelope `data`        | `cleaned_data`        | Done: maps `raw_tag` → sensor via `sensor_sources`, applies GPS time offset |
-| state        | `cleaned_data`         | `estimated_car_state` | Not started     |
-| laps         | `estimated_car_state`  | TBD                   | Not started     |
+| `state_step` | `cleaned_data`         | `estimated_car_state` | Done: UKF + smoother position estimates |
+| `lap_step`   | `estimated_car_state`  | `laps`                | Done: see [docs/lap_detection.md](docs/lap_detection.md) |
+| `lap_progress_step` | `estimated_car_state`, `laps` | `lap_progress` | Done: see [docs/lap_progress.md](docs/lap_progress.md) |
 
 To add a step, create `steps/<name>_step/<name>_step.py`, set `name`, `depends_on`,
 `reads_from`, `output_table` and `pagination_key`, decorate the class with
