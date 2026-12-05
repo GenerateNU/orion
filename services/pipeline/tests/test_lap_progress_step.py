@@ -285,7 +285,8 @@ def test_too_few_laps_writes_nothing():
 
     # Empty frames, which `append` skips: the run has no lap_progress or ideal_lap rows.
     assert progress.empty
-    assert written_to(writer, "ideal_lap").empty
+    ideal = written_to(writer, "ideal_lap")
+    assert ideal is not None and ideal.empty
     assert writer.delete_for_run.call_count == 2
 
 
