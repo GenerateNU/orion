@@ -16,11 +16,15 @@ export type DashboardInteraction = {
   draftWindow: TimeWindow | null;
   // Whether the track map overlays the raw GPS readings on the road.
   showGps: boolean;
+  // The last zoom step: the window the zoom started from (null: the whole run) and
+  // the one it wrote. Zooming out stops at `base` while the URL still holds `at`.
+  zoom: { base: TimeWindow | null; at: TimeWindow | null } | null;
 
   setHoverTime: (time: RunTime | null) => void;
   setHoverLap: (lap: number | null) => void;
   setDraftWindow: (window: TimeWindow | null) => void;
   setShowGps: (show: boolean) => void;
+  setZoom: (zoom: DashboardInteraction["zoom"]) => void;
 };
 
 export type DashboardStore = StoreApi<DashboardInteraction>;
@@ -33,10 +37,12 @@ export const createDashboardStore = (): DashboardStore =>
     hoverLap: null,
     draftWindow: null,
     showGps: false,
+    zoom: null,
     setHoverTime: (hoverTime) => set({ hoverTime }),
     setHoverLap: (hoverLap) => set({ hoverLap }),
     setDraftWindow: (draftWindow) => set({ draftWindow }),
     setShowGps: (showGps) => set({ showGps }),
+    setZoom: (zoom) => set({ zoom }),
   }));
 
 export const DashboardStoreContext = createContext<DashboardStore | null>(null);

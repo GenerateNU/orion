@@ -33,8 +33,12 @@ export type TimeSeriesChartProps = {
   // Scroll to zoom about the cursor, scroll sideways to pan. For charts that don't sit
   // in a scrolling page, e.g. in an expanded Modal.
   wheelZoom?: boolean;
-  // Each wheel step, to redraw at once; the window is committed once scrolling stops.
+  // How far the wheel zooms out: the whole data range when null.
+  zoomLimit?: TimeWindow | null;
+  // Each wheel step, to redraw at once; onZoomWindow once scrolling stops.
   onPreviewWindow?: (window: TimeWindow) => void;
+  // Null when zoomed back out to zoomLimit.
+  onZoomWindow?: (window: TimeWindow | null) => void;
   onCommitWindow?: (window: TimeWindow) => void;
   onResetWindow?: () => void;
   // The x under the cursor (RunTime, or track %), null when it leaves the chart.
@@ -43,7 +47,7 @@ export type TimeSeriesChartProps = {
 
 type ChartCallbacks = Pick<
   TimeSeriesChartProps,
-  "onPreviewWindow" | "onCommitWindow" | "onResetWindow" | "onHoverTime"
+  "onPreviewWindow" | "onZoomWindow" | "onCommitWindow" | "onResetWindow" | "onHoverTime"
 >;
 
 const cssStyle = (chart: uPlot, name: string) =>
@@ -89,7 +93,9 @@ export const TimeSeriesChart = ({
   xAxis = "time",
   visibleWindow = null,
   wheelZoom = false,
+  zoomLimit = null,
   onPreviewWindow,
+  onZoomWindow,
   onCommitWindow,
   onResetWindow,
   onHoverTime,
@@ -102,8 +108,16 @@ export const TimeSeriesChart = ({
   const windowRef = useRef(shownWindow);
 
   const callbacksRef = useRef<ChartCallbacks>({});
+  const zoomLimitRef = useRef(zoomLimit);
   useEffect(() => {
-    callbacksRef.current = { onPreviewWindow, onCommitWindow, onResetWindow, onHoverTime };
+    callbacksRef.current = {
+      onPreviewWindow,
+      onZoomWindow,
+      onCommitWindow,
+      onResetWindow,
+      onHoverTime,
+    };
+    zoomLimitRef.current = zoomLimit;
   });
 
   const data = useMemo(
@@ -230,7 +244,8 @@ export const TimeSeriesChart = ({
       if (times.length === 0 || min == null || max == null) return;
       e.preventDefault();
       const full: TimeWindow =
-        xAxis === "track" ? TRACK_RANGE : [times[0], times[times.length - 1]];
+        zoomLimitRef.current ??
+        (xAxis === "track" ? TRACK_RANGE : [times[0], times[times.length - 1]]);
       const next =
         Math.abs(e.deltaX) > Math.abs(e.deltaY)
           ? zoomWindow(
@@ -247,14 +262,10 @@ export const TimeSeriesChart = ({
               Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002)),
               chart.posToVal(e.offsetX, "x"),
             );
-      const {
-        onPreviewWindow: preview,
-        onCommitWindow: commit,
-        onResetWindow: reset,
-      } = callbacksRef.current;
+      const { onPreviewWindow: preview, onZoomWindow: settle } = callbacksRef.current;
       preview?.(next ?? full);
       clearTimeout(commitTimer);
-      commitTimer = setTimeout(() => (next ? commit?.(next) : reset?.()), 300);
+      commitTimer = setTimeout(() => settle?.(next), 300);
     };
     if (wheelZoom) chart.over.addEventListener("wheel", onWheel, { passive: false });
 

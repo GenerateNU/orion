@@ -61,6 +61,10 @@ const SNAP_FRACTION = 0.005;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
+// Equal to within a millisecond (the URL rounds windows to whole ms).
+export const sameWindow = (a: TimeWindow | null, b: TimeWindow | null) =>
+  a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 1 && Math.abs(a[1] - b[1]) < 1);
+
 // Clamps a window to the run and rounds it to whole ms, without snapping: what the
 // URL stores, so panels see exactly the window the user picked. Null when it
 // covers the whole run.

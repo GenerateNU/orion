@@ -14,7 +14,9 @@ import {
   useDashboardActions,
   useGraphView,
   useVisibleWindow,
+  useZoomLimit,
 } from "@features/dashboard/state/useDashboard";
+import { sameWindow } from "@features/dashboard/utils/time";
 import { cx } from "@utils/classNames";
 import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
@@ -318,13 +320,16 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
 // The expanded chart's zoom controls. They change the shared window, so every chart follows.
 function ZoomButtons() {
   const { zoomBy, resetWindow } = useDashboardActions();
-  const zoomed = useVisibleWindow() !== null;
+  const visible = useVisibleWindow();
+  const zoomed = visible !== null;
+  // Zooming out stops at the window set when the zoom started; Reset goes to the whole run.
+  const atLimit = sameWindow(visible, useZoomLimit());
   return (
     <>
       <IconButton label="Zoom in" onClick={() => zoomBy(0.5)}>
         <ZoomIn />
       </IconButton>
-      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={!zoomed}>
+      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={atLimit}>
         <ZoomOut />
       </IconButton>
       <IconButton label="Reset zoom" onClick={() => resetWindow()} disabled={!zoomed}>
