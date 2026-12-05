@@ -3,7 +3,7 @@
 User-chosen display name, unique ignoring case. NULL = unnamed.
 
 Revision ID: c7a4e1d9b2f6
-Revises: 47ff6e5dc19d
+Revises: 9c4e7b2a5d18
 Create Date: 2026-11-23 00:00:00.000000+00:00
 
 """
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c7a4e1d9b2f6"
-down_revision: str | None = "47ff6e5dc19d"
+down_revision: str | None = "9c4e7b2a5d18"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

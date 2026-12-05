@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import FLOAT, DateTime, String
+from sqlalchemy import FLOAT, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from orion_core.models.orion.base import Base
@@ -11,7 +11,9 @@ class EstimatedCarState(Base):
 
     __tablename__ = "estimated_car_state"
 
-    run_id: Mapped[str] = mapped_column(String, primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        String, ForeignKey("runs.run_id", ondelete="CASCADE"), primary_key=True
+    )
     time: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
     lattitude: Mapped[float] = mapped_column(FLOAT)
     longitude: Mapped[float] = mapped_column(FLOAT)

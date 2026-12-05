@@ -7,7 +7,11 @@ from orion_core.models.orion.base import Base
 
 
 class Run(Base):
-    """One Penelope run (`runId`): the pipeline's unit of work."""
+    """One Penelope run (`runId`): the pipeline's unit of work.
+
+    Every per-run table references this row. Deleting a run deletes the pipeline's
+    output for it (those FKs cascade), but not while pipeline jobs reference it.
+    """
 
     __tablename__ = "runs"
     __table_args__ = (
