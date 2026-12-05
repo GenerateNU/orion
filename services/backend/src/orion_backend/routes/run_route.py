@@ -98,10 +98,9 @@ async def get_ideal_lap(
     run_id: Annotated[str, Path(description="Penelope run id.")],
     service: IdealLapService = Depends(get_ideal_lap_service),
 ) -> IdealLapResponse:
-    """The line every lap percent is measured along (docs/lap_progress.md), rebuilt
-    from the run's positions and laps exactly as the lap progress step builds it.
-    404 if the run has none: unknown, not processed by the lap step, or fewer than
-    3 laps."""
+    """The line every lap percent is measured along (docs/lap_progress.md), from
+    OrionDB `ideal_lap`, written by the lap progress step. 404 if the run has none:
+    unknown, not processed by the lap progress step, or fewer than 3 laps."""
     return await service.get_ideal_lap(run_id)
 
 

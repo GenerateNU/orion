@@ -5,9 +5,9 @@ import { runDataKeys } from "@api/queryKeys";
 import type { DataQueryOptions } from "@api/queryOptions";
 import { apiUrls } from "@utils/urls";
 
-// Hook for a run's ideal lap (GET /runs/{id}/ideal-lap), rebuilt by the backend
-// exactly as the pipeline builds it. Fails with 404 for a run with fewer than 3
-// laps or one the lap step hasn't processed.
+// Hook for a run's ideal lap (GET /runs/{id}/ideal-lap), as the pipeline's lap
+// progress step stored it. Fails with 404 for a run with fewer than 3 laps or one
+// the lap progress step hasn't processed.
 export const useIdealLap = <TData = IdealLapResponse>(
   runId: string | undefined,
   options: DataQueryOptions<IdealLapResponse, TData> = {},

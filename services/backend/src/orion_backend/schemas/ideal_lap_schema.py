@@ -9,9 +9,6 @@ class IdealLapResponse(BaseModel):
     After the last point the loop returns to the first."""
 
     run_id: str = Field(description="Penelope run id.", examples=["run-123"])
-    length_m: float = Field(
-        description="Length of the loop, in meters.", examples=[1180.4]
-    )
     positions: list[tuple[float, float]] = Field(
         description="`[lat, lon]` of each point, one every meter round the loop.",
         examples=[[[42.3398, -71.0892], [42.3398, -71.0891]]],

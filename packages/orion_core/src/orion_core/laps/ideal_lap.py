@@ -1,8 +1,8 @@
 """The run's ideal lap: the line every position's lap percent is measured along.
 
-Shared by the pipeline (lap_progress_step, which measures every position along it)
-and the backend (GET /runs/{run_id}/ideal-lap, which draws it). Both build it the
-same way, from the same rows: `label_positions_by_lap`, then `ideal_lap_for_run`. See
+Built by the pipeline's lap_progress_step (`label_positions_by_lap`, then
+`ideal_lap_for_run`), which measures every position along it and stores it in
+OrionDB `ideal_lap` for GET /runs/{run_id}/ideal-lap to serve. See
 docs/lap_progress.md.
 
 Positions are numpy arrays of local x/y meters (see `to_local_xy`), in time order.
