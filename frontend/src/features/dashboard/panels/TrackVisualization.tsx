@@ -187,12 +187,7 @@ export const TrackVisualization = memo(function TrackVisualization({
         lapPaths.map(({ lapId, color, whole, part }) => (
           <g key={lapId} className={styles.lap} style={{ stroke: color }}>
             <path className={cx(styles.lapLine, part !== null && styles.lapFaded)} d={whole} />
-            {part !== null && (
-              <>
-                <path className={styles.lapGlow} d={part} />
-                <path className={styles.lapPart} d={part} />
-              </>
-            )}
+            {part !== null && <path className={styles.lapPart} d={part} />}
           </g>
         ))
       ) : (

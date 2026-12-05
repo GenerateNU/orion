@@ -145,14 +145,11 @@
   stroke-width: 3;
 }
 
-/* With a window set, the rest of the lap steps back. */
+/* With a window set, the rest of the lap steps back; the stretch in the window
+   (lapPart) is drawn over it at full opacity, with no glow: the ideal track's red
+   band already marks the window. */
 .lapFaded {
   opacity: 0.35;
-}
-
-.lapGlow {
-  stroke-width: 14;
-  opacity: 0.22;
 }
 
 .lapPart {
