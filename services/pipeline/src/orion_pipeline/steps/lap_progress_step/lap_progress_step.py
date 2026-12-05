@@ -47,8 +47,8 @@ class LapProgressStep(PipelineStep):
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
         """One row per position; empty if the run has under 3 laps (no ideal lap).
         The ideal lap is kept in `self.ideal_lap_rows` for `write`."""
-        origin = (float(df["lattitude"].iloc[0]), float(df["longitude"].iloc[0]))
-        x, y = to_local_xy(df["lattitude"], df["longitude"], origin)
+        origin = (float(df["latitude"].iloc[0]), float(df["longitude"].iloc[0]))
+        x, y = to_local_xy(df["latitude"], df["longitude"], origin)
         lap_ids = df["lap_id"].to_numpy(dtype=np.int64)
 
         ideal = build_ideal_lap(x, y, lap_ids)
@@ -59,7 +59,7 @@ class LapProgressStep(PipelineStep):
             {
                 "run_id": ctx.run_id,
                 "point": np.arange(len(ideal.s)),
-                "lattitude": lat,
+                "latitude": lat,
                 "longitude": lon,
                 "lap_percent": 100.0 * ideal.s / ideal.length_m,
             }
