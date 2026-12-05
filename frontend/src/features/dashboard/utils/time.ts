@@ -82,3 +82,22 @@ export function snapWindow(window: TimeWindow, durationMs: number): TimeWindow |
   const end = clamp(Math.max(Math.ceil(hi / step) * step, start + step), start, durationMs);
   return start === 0 && end === durationMs ? null : [start, end];
 }
+
+// Chart zoom and pan: scales a window by `factor` (< 1 zooms in) about `anchor` (its
+// centre by default), then moves it by `shift`, keeping it inside `full`. Null when
+// it would cover all of `full`. At most 1000× in, so a window never collapses.
+export function zoomWindow(
+  window: TimeWindow | null,
+  full: TimeWindow,
+  factor: number,
+  anchor?: number,
+  shift = 0,
+): TimeWindow | null {
+  const [lo, hi] = window ?? full;
+  const fullSpan = full[1] - full[0];
+  const span = clamp((hi - lo) * factor, fullSpan / 1000, fullSpan);
+  if (span >= fullSpan) return null;
+  const at = anchor ?? (lo + hi) / 2;
+  const start = clamp(at - ((at - lo) * span) / (hi - lo) + shift, full[0], full[1] - span);
+  return [start, start + span];
+}

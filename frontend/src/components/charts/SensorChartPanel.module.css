@@ -289,3 +289,15 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* Top right, beside ⋯. Shown on hover or focus where there's a mouse, always on touch. */
+.expandButton {
+  margin-left: auto;
+  transition: opacity 120ms;
+}
+
+@media (hover: hover) {
+  .card:not(:hover, :focus-within) .expandButton {
+    opacity: 0;
+  }
+}

@@ -1,8 +1,9 @@
-import { useId, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Maximize2, MoreHorizontal, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import IconButton from "@components/ui/IconButton";
 import Menu, { MenuItem, MenuSeparator } from "@components/ui/Menu";
+import Modal from "@components/ui/Modal";
 import { useSensors } from "@hooks/useSensors";
 import {
   useGraphViews,
@@ -218,9 +219,11 @@ type GraphCardProps = {
 function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCardProps) {
   const [editing, setEditing] = useState(false);
   const actions = useGraphViews.getState();
+  const [expanded, setExpanded] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
 
   return (
-    <article className={styles.card}>
+    <article ref={cardRef} className={styles.card}>
       <header className={styles.cardHeader}>
         {editing ? (
           <SensorPicker
@@ -245,6 +248,14 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
             {unit && <span className={styles.unit}>{unit}</span>}
           </button>
         )}
+        <IconButton
+          label="Expand"
+          className={styles.expandButton}
+          onClick={() => setExpanded(true)}
+          disabled={missing}
+        >
+          <Maximize2 />
+        </IconButton>
         <Menu
           trigger={
             <IconButton label={`Options for ${graph.channel}`}>
@@ -272,7 +283,36 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
       ) : (
         <SensorChart name={graph.channel} unit={unit} height={height} />
       )}
+      <Modal
+        title={unit ? `${graph.channel} (${unit})` : graph.channel}
+        size="expanded"
+        open={expanded}
+        onOpenChange={setExpanded}
+        animateFrom={cardRef}
+        actions={<ZoomButtons />}
+      >
+        <SensorChart name={graph.channel} unit={unit} height="fill" wheelZoom />
+      </Modal>
     </article>
+  );
+}
+
+// The expanded chart's zoom controls. They change the shared window, so every chart follows.
+function ZoomButtons() {
+  const { zoomBy, resetWindow } = useDashboardActions();
+  const zoomed = useVisibleWindow() !== null;
+  return (
+    <>
+      <IconButton label="Zoom in" onClick={() => zoomBy(0.5)}>
+        <ZoomIn />
+      </IconButton>
+      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={!zoomed}>
+        <ZoomOut />
+      </IconButton>
+      <IconButton label="Reset zoom" onClick={() => resetWindow()} disabled={!zoomed}>
+        <RotateCcw />
+      </IconButton>
+    </>
   );
 }
 
