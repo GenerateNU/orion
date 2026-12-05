@@ -11,6 +11,7 @@ import { lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
 import type { DashboardSearch } from "@features/dashboard/utils/search";
 import {
   clampWindow,
+  zoomWindow,
   runTimeline,
   type RunTime,
   type TimeWindow,
@@ -166,6 +167,21 @@ export const useDashboardActions = () => {
       // On release: clamped, written to the URL, and the detail data fetched.
       commitWindow: (window: TimeWindow) => setWindow(window),
       resetWindow: () => setWindow(null),
+      // Zoom buttons: scale the window about its centre (factor < 1 zooms in).
+      zoomBy: (factor: number) => {
+        const runTimes = timeline();
+        if (!runTimes) return;
+        const current = store.getState().draftWindow;
+        store.getState().setDraftWindow(null);
+        navigate({
+          search: (prev: DashboardSearch): DashboardSearch => {
+            const t = zoomWindow(current ?? prev.t ?? null, [0, runTimes.durationMs], factor);
+            return { ...prev, t: (t && clampWindow(t, runTimes.durationMs)) ?? undefined };
+          },
+          replace: true,
+          resetScroll: false,
+        });
+      },
       // Switching graph tabs replaces the history entry, like a window change.
       setGraphView: (view: string) =>
         navigate({

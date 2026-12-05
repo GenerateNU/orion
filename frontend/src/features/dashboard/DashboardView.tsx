@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
@@ -5,6 +6,9 @@ import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
 import PageHeader from "@components/layout/PageHeader";
 import StatusBadge from "@components/runs/StatusBadge";
+import { Maximize2 } from "lucide-react";
+import IconButton from "@components/ui/IconButton";
+import Modal from "@components/ui/Modal";
 import Button, { ButtonLink } from "@components/ui/Button";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
@@ -34,6 +38,8 @@ export default function DashboardView() {
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
+  const [trackExpanded, setTrackExpanded] = useState(false);
+  const trackPanelRef = useRef<HTMLElement>(null);
   const pipeline = useRunPipeline(runId);
 
   const breadcrumb = (
@@ -88,14 +94,29 @@ function RunDashboard() {
       />
 
       <div className={styles.layout}>
-        <section className={styles.panel} aria-labelledby="track-map-heading">
+        <section ref={trackPanelRef} className={styles.panel} aria-labelledby="track-map-heading">
           <div className={styles.panelHeader}>
             <h2 id="track-map-heading" className={styles.panelHeading}>
               Track position
             </h2>
-            <GpsToggle />
+            <div className={styles.panelActions}>
+              <GpsToggle />
+              <IconButton label="Expand" onClick={() => setTrackExpanded(true)}>
+                <Maximize2 />
+              </IconButton>
+            </div>
           </div>
           <TrackMap />
+          <Modal
+            title="Track position"
+            size="expanded"
+            actions={<GpsToggle />}
+            open={trackExpanded}
+            onOpenChange={setTrackExpanded}
+            animateFrom={trackPanelRef}
+          >
+            <TrackMap zoomable />
+          </Modal>
         </section>
         <section className={cx(styles.panel, styles.right)} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>

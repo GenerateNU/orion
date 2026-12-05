@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
-import type { Point, Tick } from "@features/dashboard/utils/trackmap";
+import type { Point, Tick, View } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import styles from "./TrackMap.module.css";
 
@@ -14,6 +14,12 @@ export interface TrackVisualizationProps {
   ghostRef: RefObject<SVGCircleElement | null>;
   // The drawing's size in SVG units; also sets the element's aspect ratio.
   viewSize: { width: number; height: number };
+  // The zoomed-in part of the drawing (TrackMap zoomable); null or absent shows all of it.
+  view?: View | null;
+  // Scales the car, so zoomed in it stays the same size on screen. 1 when not zoomed.
+  markerScale?: number;
+  // Zoomed in: empty space can be dragged to pan, so show a grab cursor.
+  pannable?: boolean;
   // Path `d` strings, in SVG units: the whole run, its dropouts, the window.
   road: string;
   gaps: string;
@@ -78,15 +84,22 @@ export const TrackVisualization = memo(function TrackVisualization({
   onPointerUp,
   onPointerCancel,
   onLostPointerCapture,
+  view,
+  markerScale = 1,
+  pannable = false,
 }: TrackVisualizationProps) {
   const labelBelow = start.outer.y > viewSize.height / 2;
   return (
     <svg
       ref={svgRef}
-      viewBox={`0 0 ${viewSize.width} ${viewSize.height}`}
+      viewBox={
+        view
+          ? `${view.x} ${view.y} ${view.width} ${view.height}`
+          : `0 0 ${viewSize.width} ${viewSize.height}`
+      }
       preserveAspectRatio="xMidYMid meet"
       style={{ aspectRatio: viewSize.width / viewSize.height }}
-      className={cx(styles.stage, dragMode && styles.dragging)}
+      className={cx(styles.stage, dragMode && styles.dragging, pannable && styles.pannable)}
       role="group"
       aria-label="Track map. Drag the car to move the selected window, or a handle to resize it."
       onPointerDown={onPointerDown}
@@ -124,7 +137,7 @@ export const TrackVisualization = memo(function TrackVisualization({
       <g
         className={styles.car}
         data-handle="car"
-        transform={`translate(${car.x} ${car.y}) rotate(${car.heading})`}
+        transform={`translate(${car.x} ${car.y}) rotate(${car.heading}) scale(${markerScale})`}
       >
         <title>Drag to move the window</title>
         <circle className={styles.carHalo} r={3.8} />

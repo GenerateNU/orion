@@ -10,3 +10,10 @@
 .chart :global(.u-cursor-x) {
   border-right: 1px dashed var(--data-cursor);
 }
+
+/* height="fill": as tall as the box it's in; the chart is sized to match. */
+.fill {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}

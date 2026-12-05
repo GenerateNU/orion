@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import type { RunTime, TimeWindow } from "@features/dashboard/utils/time";
+import { zoomWindow, type RunTime, type TimeWindow } from "@features/dashboard/utils/time";
+import { cx } from "@utils/classNames";
 import { formatDuration } from "@utils/format";
 import type { Series } from "./series";
 import styles from "./TimeSeriesChart.module.css";
@@ -24,10 +25,16 @@ export type ChartSeries = {
 
 export type TimeSeriesChartProps = {
   series: ChartSeries[];
-  height?: number;
+  // Pixels, or "fill" to take the container's height (e.g. in an expanded Modal).
+  height?: number | "fill";
   // Figma "Plot Line": "track" plots x as the lap's track percentage (0%–100%).
   xAxis?: "time" | "track";
   visibleWindow?: TimeWindow | null;
+  // Scroll to zoom about the cursor, scroll sideways to pan. For charts that don't sit
+  // in a scrolling page, e.g. in an expanded Modal.
+  wheelZoom?: boolean;
+  // Each wheel step, to redraw at once; the window is committed once scrolling stops.
+  onPreviewWindow?: (window: TimeWindow) => void;
   onCommitWindow?: (window: TimeWindow) => void;
   onResetWindow?: () => void;
   // The x under the cursor (RunTime, or track %), null when it leaves the chart.
@@ -36,7 +43,7 @@ export type TimeSeriesChartProps = {
 
 type ChartCallbacks = Pick<
   TimeSeriesChartProps,
-  "onCommitWindow" | "onResetWindow" | "onHoverTime"
+  "onPreviewWindow" | "onCommitWindow" | "onResetWindow" | "onHoverTime"
 >;
 
 const cssStyle = (chart: uPlot, name: string) =>
@@ -81,6 +88,8 @@ export const TimeSeriesChart = ({
   height = 600,
   xAxis = "time",
   visibleWindow = null,
+  wheelZoom = false,
+  onPreviewWindow,
   onCommitWindow,
   onResetWindow,
   onHoverTime,
@@ -94,7 +103,7 @@ export const TimeSeriesChart = ({
 
   const callbacksRef = useRef<ChartCallbacks>({});
   useEffect(() => {
-    callbacksRef.current = { onCommitWindow, onResetWindow, onHoverTime };
+    callbacksRef.current = { onPreviewWindow, onCommitWindow, onResetWindow, onHoverTime };
   });
 
   const data = useMemo(
@@ -108,7 +117,7 @@ export const TimeSeriesChart = ({
     const axisFont = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()}`;
     return {
       width: 0,
-      height,
+      height: height === "fill" ? 0 : height,
       legend: { show: false },
       scales: {
         x: { time: false },
@@ -190,7 +199,15 @@ export const TimeSeriesChart = ({
     const el = containerRef.current;
     if (!el) return;
 
-    const chart = new uPlot({ ...opts, width: el.clientWidth }, dataRef.current, el);
+    const size = (box: { width: number; height: number }) => ({
+      width: box.width,
+      height: height === "fill" ? box.height : height,
+    });
+    const chart = new uPlot(
+      { ...opts, ...size({ width: el.clientWidth, height: el.clientHeight }) },
+      dataRef.current,
+      el,
+    );
     chartRef.current = chart;
     applyWindow(chart, windowRef.current);
 
@@ -206,18 +223,54 @@ export const TimeSeriesChart = ({
     chart.over.addEventListener("dblclick", onDoubleClick);
     window.addEventListener("mouseup", onUp);
 
+    let commitTimer: ReturnType<typeof setTimeout> | undefined;
+    const onWheel = (e: WheelEvent) => {
+      const times = chart.data[0];
+      const { min, max } = chart.scales.x;
+      if (times.length === 0 || min == null || max == null) return;
+      e.preventDefault();
+      const full: TimeWindow =
+        xAxis === "track" ? TRACK_RANGE : [times[0], times[times.length - 1]];
+      const next =
+        Math.abs(e.deltaX) > Math.abs(e.deltaY)
+          ? zoomWindow(
+              [min, max],
+              full,
+              1,
+              undefined,
+              (e.deltaX / chart.over.clientWidth) * (max - min),
+            )
+          : // Pinch arrives as ctrl+wheel with small deltas: scale those up.
+            zoomWindow(
+              [min, max],
+              full,
+              Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002)),
+              chart.posToVal(e.offsetX, "x"),
+            );
+      const {
+        onPreviewWindow: preview,
+        onCommitWindow: commit,
+        onResetWindow: reset,
+      } = callbacksRef.current;
+      preview?.(next ?? full);
+      clearTimeout(commitTimer);
+      commitTimer = setTimeout(() => (next ? commit?.(next) : reset?.()), 300);
+    };
+    if (wheelZoom) chart.over.addEventListener("wheel", onWheel, { passive: false });
+
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) chart.setSize({ width: entry.contentRect.width, height });
+      if (entry) chart.setSize(size(entry.contentRect));
     });
     observer.observe(el);
 
     return () => {
       observer.disconnect();
+      clearTimeout(commitTimer);
       window.removeEventListener("mouseup", onUp);
       chart.destroy();
       chartRef.current = null;
     };
-  }, [opts, height]);
+  }, [opts, height, wheelZoom, xAxis]);
 
   useEffect(() => {
     windowRef.current = shownWindow;
@@ -226,5 +279,5 @@ export const TimeSeriesChart = ({
     if (chart) applyWindow(chart, shownWindow);
   }, [shownWindow]);
 
-  return <div ref={containerRef} className={styles.chart} />;
+  return <div ref={containerRef} className={cx(styles.chart, height === "fill" && styles.fill)} />;
 };

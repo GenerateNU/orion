@@ -432,3 +432,41 @@ export function nearestSample(
   }
   return best < 0 ? null : { time: time[best] - startMs, dist: bestDist };
 }
+
+/** The part of the drawing on screen when the map is zoomed, in SVG units. */
+export type View = { x: number; y: number; width: number; height: number };
+
+/**
+ * Scales the map's view by `factor` (< 1 zooms in) about `at` (its centre by
+ * default), keeping it inside the drawing. Null when it would show the whole
+ * drawing. At most 20× in.
+ */
+export function zoomView(
+  view: View | null,
+  size: Track["viewSize"],
+  factor: number,
+  at?: Point,
+): View | null {
+  const v = view ?? { x: 0, y: 0, ...size };
+  const width = Math.min(Math.max(v.width * factor, size.width / 20), size.width);
+  if (width >= size.width) return null;
+  const s = width / v.width;
+  const p = at ?? { x: v.x + v.width / 2, y: v.y + v.height / 2 };
+  const zoomed = {
+    x: p.x - (p.x - v.x) * s,
+    y: p.y - (p.y - v.y) * s,
+    width,
+    height: v.height * s,
+  };
+  return panView(zoomed, size, 0, 0);
+}
+
+/** Moves the view by (dx, dy) SVG units, keeping it inside the drawing. */
+export function panView(view: View, size: Track["viewSize"], dx: number, dy: number): View {
+  const clampTo = (v: number, max: number) => Math.min(Math.max(v, 0), max);
+  return {
+    ...view,
+    x: clampTo(view.x + dx, size.width - view.width),
+    y: clampTo(view.y + dy, size.height - view.height),
+  };
+}

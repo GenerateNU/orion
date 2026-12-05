@@ -10,10 +10,11 @@ import TimeSeriesChartFunctionality from "./TimeSeriesChartFunctionality";
 type SensorChartProps = {
   name: string;
   unit: string;
-  height: number;
+  height: number | "fill";
+  wheelZoom?: boolean;
 };
 
-export default function SensorChart({ name, unit, height }: SensorChartProps) {
+export default function SensorChart({ name, unit, height, wheelZoom }: SensorChartProps) {
   const sensorNames = useMemo(() => [name], [name]);
   const { trace, traceIsLoading, traceIsPlaceholderData, traceError } = useSensorTrace(
     sensorNames,
@@ -43,5 +44,5 @@ export default function SensorChart({ name, unit, height }: SensorChartProps) {
   if (!series) return <EmptyState message="This run has no readings for this sensor." />;
 
   // The unit is in the card title, so the axis needs no label.
-  return <TimeSeriesChartFunctionality series={series} height={height} />;
+  return <TimeSeriesChartFunctionality series={series} height={height} wheelZoom={wheelZoom} />;
 }
