@@ -9,6 +9,7 @@ import { useRun } from "@hooks/useRuns";
 import { useDashboardStoreApi } from "@features/dashboard/state/dashboardStore";
 import { activeLapOf, lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
 import type { DashboardSearch } from "@features/dashboard/utils/search";
+import { canonicalPercentWindow } from "@features/dashboard/utils/trackmap";
 import {
   clampWindow,
   runTimeline,
@@ -172,13 +173,9 @@ export const useDashboardActions = () => {
       navigate({
         search: (prev: DashboardSearch): DashboardSearch => ({
           ...prev,
-          // Clamped to 0-100 and rounded to 0.1% to keep the URL short.
-          p: window
-            ? [
-                Math.max(0, Math.round(window[0] * 10) / 10),
-                Math.min(100, Math.round(window[1] * 10) / 10),
-              ]
-            : undefined,
+          // Centred on the picked lap and rounded to 0.1% (canonicalPercentWindow):
+          // it may run up to half a lap past 0% or 100%, through the start/finish line.
+          p: window ? canonicalPercentWindow(window) : undefined,
         }),
         replace: true,
         resetScroll: false,

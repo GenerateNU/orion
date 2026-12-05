@@ -16,7 +16,7 @@ import {
   usePercentWindow,
   useSelectedLaps,
 } from "@features/dashboard/state/useDashboard";
-import { lapSeries } from "@features/dashboard/utils/laps";
+import { lapNeighbours, lapSeries, type Lap } from "@features/dashboard/utils/laps";
 import {
   anchorAt,
   distanceAt,
@@ -34,6 +34,7 @@ import {
   nearestSample,
   positionAt,
   projectIdealLap,
+  splitLapPercentWindow,
   tickAt,
   trackPath,
   windowPath,
@@ -258,23 +259,33 @@ export function TrackMap() {
     [idealShape, idealPath, percentWindow],
   );
 
-  // Lap mode: each picked lap whole, and its stretch inside the window.
+  // Lap mode: each picked lap whole, and its stretch inside the window. A window
+  // through the start/finish line carries on into the laps either side, like the
+  // charts: before 0% it's the previous lap's end, past 100% the next lap's start,
+  // drawn in this lap's color.
   const lapPaths = useMemo((): LapPath[] => {
     if (!track || !lapScope || !laps) return [];
     const { lapPercent } = lapScope;
+    const partOf = (lap: Lap, window: readonly [number, number]): string => {
+      const { prev, next } = lapNeighbours(laps, lap.id);
+      return splitLapPercentWindow(window)
+        .map((piece) => {
+          const owner = piece.lap === -1 ? prev : piece.lap === 1 ? next : lap;
+          const span = owner ? lapPercentSpan(track, owner, piece.window, lapPercent) : null;
+          return span ? windowPath(track, span[0], span[1]) : "";
+        })
+        .join("");
+    };
     return laps
       .filter((lap) => selectedLaps.includes(lap.id))
-      .flatMap((lap): LapPath[] => {
+      .map((lap): LapPath => {
         const whole = lapPercentSpan(track, lap, [0, 100], lapPercent) ?? lap.window;
-        const part = percentWindow ? lapPercentSpan(track, lap, percentWindow, lapPercent) : null;
-        return [
-          {
-            lapId: lap.id,
-            color: seriesColor(lapSeries(selectedLaps, lap.id)),
-            whole: windowPath(track, whole[0], whole[1]),
-            part: percentWindow ? (part ? windowPath(track, part[0], part[1]) : "") : null,
-          },
-        ];
+        return {
+          lapId: lap.id,
+          color: seriesColor(lapSeries(selectedLaps, lap.id)),
+          whole: windowPath(track, whole[0], whole[1]),
+          part: percentWindow ? partOf(lap, percentWindow) : null,
+        };
       });
   }, [track, lapScope, laps, selectedLaps, percentWindow]);
 

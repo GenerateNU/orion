@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { RunTime, TimeWindow } from "@features/dashboard/utils/time";
+import { wrapPercent } from "@features/dashboard/utils/trackmap";
 import { formatDuration } from "@utils/format";
 import type { Series } from "./series";
 import styles from "./TimeSeriesChart.module.css";
@@ -44,7 +45,8 @@ const cssStyle = (chart: uPlot, name: string) =>
 
 const formatX = {
   time: (ms: number) => formatDuration(ms / 1000),
-  track: (percent: number) => `${Math.round(percent)}%`,
+  // Round the loop: a window through the start/finish line reads 95%…0%…5%.
+  track: (percent: number) => `${wrapPercent(Math.round(percent))}%`,
 };
 
 // Y labels round to 2 decimals. Ticks closer together than 0.01 (e.g. GPS

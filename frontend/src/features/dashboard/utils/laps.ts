@@ -25,6 +25,65 @@ export function lapsToWindow(laps: readonly Lap[], lapIds: readonly number[]): T
   ];
 }
 
+// How far apart (ms) two laps may be and still run on from one another.
+const NEIGHBOUR_GAP_MS = 1000;
+
+// The laps driven just before and after `lapId`, when they run straight on from
+// it (no gap): across the start/finish line, a lap carries on into them.
+export function lapNeighbours(
+  laps: readonly Lap[],
+  lapId: number,
+): { prev: Lap | null; next: Lap | null } {
+  const i = laps.findIndex((lap) => lap.id === lapId);
+  if (i < 0) return { prev: null, next: null };
+  const lap = laps[i];
+  const before = laps[i - 1];
+  const after = laps[i + 1];
+  return {
+    prev: before && Math.abs(lap.window[0] - before.window[1]) <= NEIGHBOUR_GAP_MS ? before : null,
+    next: after && Math.abs(after.window[0] - lap.window[1]) <= NEIGHBOUR_GAP_MS ? after : null,
+  };
+}
+
+// The picked laps and the laps either side of them, ascending: what a lap chart
+// fetches so a window through the start/finish line has data on both sides.
+export function withNeighbourIds(laps: readonly Lap[], lapIds: readonly number[]): number[] {
+  const ids = new Set(lapIds);
+  for (const id of lapIds) {
+    const { prev, next } = lapNeighbours(laps, id);
+    if (prev) ids.add(prev.id);
+    if (next) ids.add(next.id);
+  }
+  return [...ids].sort((a, b) => a - b);
+}
+
+// A lap's readings by lap percent (ascending).
+export type PercentTrace = { percent: number[]; values: number[] };
+
+// A lap's readings continued round the loop: the previous lap's second half before
+// 0% (at p - 100) and the next lap's first half after 100% (at p + 100), so a
+// window through the start/finish line shows what the car did there.
+export function loopTrace(
+  own: PercentTrace,
+  prev: PercentTrace | null,
+  next: PercentTrace | null,
+): PercentTrace {
+  const percent: number[] = [];
+  const values: number[] = [];
+  const add = (trace: PercentTrace | null, keep: (p: number) => boolean, shift: number) => {
+    if (!trace) return;
+    trace.percent.forEach((p, i) => {
+      if (!keep(p)) return;
+      percent.push(p + shift);
+      values.push(trace.values[i]);
+    });
+  };
+  add(prev, (p) => p >= 50, -100);
+  add(own, () => true, 0);
+  add(next, (p) => p <= 50, 100);
+  return { percent, values };
+}
+
 // Chart colors for picked laps: gold, blue, teal, purple, orange, pink. Skips
 // series 2 (brand red, the track window) and 3 (too close to the background).
 const LAP_SERIES: readonly Series[] = [1, 4, 5, 6, 7, 8];

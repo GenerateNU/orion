@@ -1,4 +1,5 @@
 import type { TimeWindow } from "@features/dashboard/utils/time";
+import { canonicalPercentWindow } from "@features/dashboard/utils/trackmap";
 
 // The dashboard's search params: the selection that survives a refresh and can be
 // shared as a link. The windows and laps are lists, written comma-separated
@@ -6,7 +7,8 @@ import type { TimeWindow } from "@features/dashboard/utils/time";
 export type DashboardSearch = {
   // Committed time window in RunTime ms; absent means the whole run.
   t?: TimeWindow;
-  // Committed lap percent window (0-100), used while laps are picked (lap mode,
+  // Committed lap percent window (0-100, or past either end for a window through
+  // the start/finish line, e.g. -5,5), used while laps are picked (lap mode,
   // data/useDashboardData.ts useLapMode); absent means the whole lap.
   p?: TimeWindow;
   // Selected lap ids, ascending.
@@ -33,9 +35,14 @@ function parseWindow(value: unknown): TimeWindow | undefined {
   return [start, end];
 }
 
+// Kept as setPercentWindow stores it (canonicalPercentWindow): centred on the
+// picked lap, at most a lap wide, so a hand-edited link like p=-4,-1 opens as
+// 96,99, the same stretch of road on the picked lap.
 function parsePercentWindow(value: unknown): TimeWindow | undefined {
-  const window = parseWindow(value);
-  return window && window[1] <= 100 ? window : undefined;
+  if (value === undefined) return undefined;
+  const [start, end, ...rest] = toNumbers(value);
+  if (start === undefined || end === undefined || rest.length > 0 || end <= start) return undefined;
+  return canonicalPercentWindow([start, end]);
 }
 
 function parseLaps(value: unknown): number[] | undefined {

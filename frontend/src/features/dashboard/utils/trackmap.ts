@@ -547,9 +547,16 @@ function idealIndexAt(percent: readonly number[], at: number): number {
   return lo;
 }
 
-/** The point at `at` percent, between the points either side of it. */
-export function idealPointAt({ xs, ys, percent }: IdealLapShape, at: number): Point {
+/** `at` lap percent wrapped round the loop into [0, 100). */
+export const wrapPercent = (at: number) => ((at % 100) + 100) % 100;
+
+/**
+ * The point at `at` percent, between the points either side of it. Round the
+ * loop: 102% is 2% and -2% is 98% (a window through the start/finish line).
+ */
+export function idealPointAt({ xs, ys, percent }: IdealLapShape, lapAt: number): Point {
   const n = percent.length;
+  const at = wrapPercent(lapAt);
   const i = idealIndexAt(percent, at);
   // Past the last point the loop closes back to the first, at 100%.
   const j = i + 1 < n ? i + 1 : 0;
@@ -564,7 +571,7 @@ const IDEAL_DIRECTION_REACH = 3;
 
 function idealDirectionAt({ xs, ys, percent }: IdealLapShape, at: number): Point {
   const n = percent.length;
-  const i = idealIndexAt(percent, at);
+  const i = idealIndexAt(percent, wrapPercent(at));
   const a = (i - IDEAL_DIRECTION_REACH + n) % n;
   const b = (i + IDEAL_DIRECTION_REACH + 1) % n;
   const dx = xs[b] - xs[a];
@@ -606,7 +613,8 @@ const PERCENT_PENALTY = 0.05;
 /**
  * The lap percent of the spot on the ideal lap nearest (x, y), placed between
  * points (not snapped to them). With `near`, spots far round the lap from it are
- * penalized; with `maxDist` (SVG units), only spots that close count. Null if
+ * penalized, and the result is the copy (± 100s) nearest `near`, so it can fall
+ * outside 0-100; with `maxDist` (SVG units), only spots that close count. Null if
  * none qualifies.
  */
 export function nearestIdealPercent(
@@ -630,7 +638,10 @@ export function nearestIdealPercent(
     const f = len2 > 0 ? Math.min(Math.max(((x - xs[i]) * sx + (y - ys[i]) * sy) / len2, 0), 1) : 0;
     const dist = Math.hypot(x - (xs[i] + sx * f), y - (ys[i] + sy * f));
     if (dist > maxDist) continue;
-    const at = percent[i] + (to - percent[i]) * f;
+    let at = percent[i] + (to - percent[i]) * f;
+    // Round the loop: the copy of `at` nearest `near` (e.g. 100.4, not 0.4, just
+    // past the line from 99.5), so a drag carries on through the start/finish line.
+    if (near !== undefined) at += 100 * Math.round((near - at) / 100);
     const score = near === undefined ? dist : dist + Math.abs(at - near) * PERCENT_PENALTY;
     if (score < bestScore) {
       bestScore = score;
@@ -640,18 +651,78 @@ export function nearestIdealPercent(
   return best;
 }
 
+// To 0.1%; "+ 0" turns -0 into 0.
+const roundTenth = (v: number) => Math.round(v * 10) / 10 + 0;
+
 /**
- * The stretch of the ideal lap from `from` to `to` percent (0-100), starting and
- * ending exactly there. Empty when the window is empty.
+ * A lap percent window as it's stored (?p=): its centre on the picked lap
+ * ([0, 100)), at most a lap wide, rounded to 0.1% and at least 0.1% wide. So it
+ * always includes some of the picked lap, and runs at most half a lap into the
+ * lap before or after it (from >= -50, to <= 150), through the start/finish line.
+ * A window centred off the lap (e.g. a chart zoom on the previous lap's end,
+ * -4 to -1) moves whole laps onto it: the same stretch of road, on the picked lap
+ * (96 to 99).
  */
-export function idealLapSection(shape: IdealLapShape, [from, to]: TimeWindow): string {
+export function canonicalPercentWindow([start, end]: TimeWindow): TimeWindow {
+  const center = (start + end) / 2;
+  const half = Math.min((end - start) / 2, 50);
+  let from = roundTenth(center - half);
+  let to = Math.max(roundTenth(center + half), from + 0.1);
+  // Whole laps, after rounding, so the centre can't round off the lap.
+  const laps = Math.floor((from + to) / 2 / 100);
+  from = roundTenth(from - laps * 100);
+  to = roundTenth(to - laps * 100);
+  return [from, to];
+}
+
+/** A piece of a lap percent window, inside 0-100 of the lap `lap` laps away. */
+export type LapPercentPiece = { window: TimeWindow; lap: -1 | 0 | 1 };
+
+/**
+ * The pieces of a lap percent window (as canonicalPercentWindow keeps it), each
+ * inside 0-100 of the lap it's on: through the start/finish line it's split
+ * there, the piece before the line (the end of the previous lap, or of this
+ * one) first.
+ */
+export function splitLapPercentWindow([from, to]: TimeWindow): LapPercentPiece[] {
+  if (from < 0)
+    return [
+      { window: [from + 100, 100], lap: -1 },
+      { window: [0, to], lap: 0 },
+    ];
+  if (to > 100)
+    return [
+      { window: [from, 100], lap: 0 },
+      { window: [0, to - 100], lap: 1 },
+    ];
+  return [{ window: [from, to], lap: 0 }];
+}
+
+// The ideal lap from `from` to `to` percent (inside 0-100), starting and ending
+// exactly there, as path segments ("L" each).
+function sectionPoints(shape: IdealLapShape, from: number, to: number): string {
   const { xs, ys, percent } = shape;
-  if (xs.length === 0 || to <= from) return "";
   const start = idealPointAt(shape, from);
-  let d = `M${fmt(start.x)} ${fmt(start.y)}`;
+  let d = `L${fmt(start.x)} ${fmt(start.y)}`;
   for (let i = 0; i < xs.length; i++) {
     if (percent[i] > from && percent[i] < to) d += `L${fmt(xs[i])} ${fmt(ys[i])}`;
   }
   const end = idealPointAt(shape, to);
   return `${d}L${fmt(end.x)} ${fmt(end.y)}`;
+}
+
+/**
+ * The stretch of the ideal lap from `from` to `to` percent, starting and ending
+ * exactly there. It may run through the start/finish line (from < 0 or to > 100):
+ * the piece before the line ends at 100%, where the loop closes back to the first
+ * point, and the piece after it carries on from there, so the line is unbroken.
+ * Empty when the window is empty.
+ */
+export function idealLapSection(shape: IdealLapShape, window: TimeWindow): string {
+  if (shape.xs.length === 0 || window[1] <= window[0]) return "";
+  const d = splitLapPercentWindow(window)
+    .map(({ window: [from, to] }) => sectionPoints(shape, from, to))
+    .join("");
+  // The first segment starts the path.
+  return `M${d.slice(1)}`;
 }

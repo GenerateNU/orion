@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDashboardActions, usePercentWindow } from "@features/dashboard/state/useDashboard";
 import type { TimeWindow } from "@features/dashboard/utils/time";
+import { wrapPercent } from "@features/dashboard/utils/trackmap";
 import { roundPercentWindow, samePercentWindow } from "./useTrackSelection";
 
 // Lap mode's slider on the ideal lap: the arrow at `center` percent and `half`
@@ -20,10 +21,12 @@ export const percentSelectionWindow = ({ center, half }: PercentSelection): Time
   center + half,
 ];
 
-// Kept inside the lap: at least MIN_HALF each side, and never past 0% or 100%.
+// The lap is a loop: the arrow wraps round into [0, 100), and the window may run
+// through the start/finish line (from < 0 or to > 100). At least MIN_HALF each
+// side, and at most the whole lap.
 export function clampPercentSelection({ center, half }: PercentSelection): PercentSelection {
   const h = Math.min(Math.max(half, MIN_HALF), 50);
-  return { center: Math.min(Math.max(center, h), 100 - h), half: h };
+  return { center: wrapPercent(center), half: h };
 }
 
 const selectionFor = ([from, to]: TimeWindow): PercentSelection =>
