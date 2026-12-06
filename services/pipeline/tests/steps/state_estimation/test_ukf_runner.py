@@ -62,7 +62,7 @@ def test_start_heading_uncertainty_comes_from_the_baseline():
 
     # Two fixes 15 m apart, each off by the GPS noise std: heading var
     # 2 * std^2 / 15^2. The std is a tuning value, so read it from the config.
-    gps_std = UKFConfig().GPS_FIELD
+    gps_std = UKFConfig().gps_std_m
     np.testing.assert_allclose(tick.p[THETA, THETA], 2 * gps_std**2 / 15**2)
 
 

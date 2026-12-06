@@ -28,6 +28,7 @@ class SensorService:
     def __init__(self, penelope_db: AsyncSession, orion_db: AsyncSession):
         self.repository = SensorRepository(penelope_db)
         self.cleaned = CleanedDataRepository(orion_db)
+        self.lap_progress = LapProgressRepository(orion_db)
         # Only for runs the clean step hasn't processed: one constant lag for the run.
         # Cleaned runs use the clean step's tracked, time-varying lag instead.
         self.default_lag = timedelta(seconds=get_settings().gps_time_offset_s)

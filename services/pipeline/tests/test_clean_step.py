@@ -222,7 +222,7 @@ def test_fallback_segment_lag_is_applied():
         Segment(T0 + 110, T0 + 150, 1.0, 40, "fallback"),
         Segment(T0 + 400, T0 + 900, 6.0, 2000, "ok"),
     ]
-    out = step.transform(df, RunContext(run_id=RUN_ID))
+    out = step.transform(df, RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
     shift = (df["time"] - out["time"]) / pd.Timedelta(seconds=1)
     assert np.allclose(shift, [1.0, 1.0, 1.0, 1.0, 6.0, 6.0])
 
@@ -239,7 +239,7 @@ def test_failed_estimate_keeps_previous_output(make_run):
 
     reader.read_run_readings = broken_read
     with pytest.raises(TimeoutError):
-        make_step(reader, writer).prepare(RunContext(run_id=RUN_ID))
+        make_step(reader, writer).prepare(RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
     assert writer.pages == ["previous output"]
 
 
@@ -248,7 +248,7 @@ def test_transform_without_segments_raises():
     step = make_step(FakePenelope(df), FakeOrion())
     step.sensor_map = dict(SENSOR_MAP)
     with pytest.raises(ValueError, match="no GPS lag segments"):
-        step.transform(df, RunContext(run_id=RUN_ID))
+        step.transform(df, RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
 
 
 def test_lag_is_applied_to_the_microsecond():
@@ -259,7 +259,7 @@ def test_lag_is_applied_to_the_microsecond():
     noisy = float(np.arange(-5.0, 20.025, 0.05)[160])
     assert noisy != 3.0
     step.gps_segments = [Segment(T0, T0 + 2, noisy, 2, "ok")]
-    out = step.transform(df, RunContext(run_id=RUN_ID))
+    out = step.transform(df, RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
     assert ((df["time"] - out["time"]) == pd.Timedelta(seconds=3)).all()
 
 
@@ -273,7 +273,7 @@ def test_overlapping_segments_drop_duplicate_rows(caplog):
         Segment(T0 + 10, T0 + 15, 1.0, 2, "ok"),
         Segment(T0 + 20, T0 + 20, 6.0, 1, "fallback"),
     ]
-    out = step.transform(df, RunContext(run_id=RUN_ID))
+    out = step.transform(df, RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
     # 15 - 1 == 20 - 6: the first row at that corrected time is kept
     assert [v[0] for v in out["values"]] == [1.0, 2.0]
     assert "duplicate (time, sensor)" in caplog.text
@@ -290,7 +290,7 @@ def test_duplicates_across_pages_are_dropped(caplog):
         Segment(T0 + 10, T0 + 15, 1.0, 2, "ok"),
         Segment(T0 + 20, T0 + 20, 6.0, 1, "fallback"),
     ]
-    ctx = RunContext(run_id=RUN_ID)
+    ctx = RunContext(run_id=RUN_ID, gps_time_offset_s=0.0)
     first = step.transform(df.iloc[:2], ctx)
     second = step.transform(df.iloc[2:], ctx)
     out = pd.concat([first, second])
@@ -306,7 +306,7 @@ def test_remembered_gps_keys_stay_bounded():
     step = make_step(FakePenelope(df), FakeOrion())
     step.sensor_map = dict(SENSOR_MAP)
     step.gps_segments = [Segment(T0, T0 + 600, 3.0, len(times), "ok")]
-    ctx = RunContext(run_id=RUN_ID)
+    ctx = RunContext(run_id=RUN_ID, gps_time_offset_s=0.0)
     for start in range(0, len(df), 100):
         step.transform(df.iloc[start : start + 100], ctx)
     # Only rows corrected to within the 3 s lag of the last raw time: 3 s * 4 Hz.
