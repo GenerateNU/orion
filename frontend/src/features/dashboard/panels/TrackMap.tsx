@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { Scan, ZoomIn, ZoomOut } from "lucide-react";
+import IconButton from "@components/ui/IconButton";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
@@ -34,6 +36,7 @@ import {
   makeTrack,
   nearestIdealPercent,
   nearestSample,
+  panView,
   positionAt,
   projectIdealLap,
   splitLapPercentWindow,
@@ -41,6 +44,8 @@ import {
   trackPath,
   windowPath,
   wrapPercent,
+  zoomView,
+  type View,
 } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
@@ -82,8 +87,11 @@ type Drag = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
+// A press on empty space while zoomed in: the map follows the pointer.
+type Pan = { pointerId: number; x: number; y: number; view: View; unitsPerPx: number };
+
 // The pointer in SVG units: track points are in viewBox units, not screen pixels.
-function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
+function toSvgPoint(svg: SVGSVGElement, e: { clientX: number; clientY: number }) {
   const ctm = svg.getScreenCTM();
   if (!ctm) return null;
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
@@ -100,11 +108,16 @@ function toSvgPoint(svg: SVGSVGElement, e: ReactPointerEvent) {
 // its lap strip color. The car and handles ride the active lap (the strip's
 // outlined one), and the window they set is a stretch of the lap in lap percent:
 // every picked lap highlights the same stretch, and the charts zoom to it.
-export function TrackMap() {
+//
+// zoomable (the expanded map): scroll zooms about the pointer, dragging empty space pans.
+export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const ghostRef = useRef<SVGGElement | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  const panRef = useRef<Pan | null>(null);
   const [dragMode, setDragMode] = useState<DragMode | null>(null);
+  // The zoomed-in part of the drawing; null shows all of it.
+  const [view, setView] = useState<View | null>(null);
 
   const {
     positions,
@@ -184,6 +197,9 @@ export function TrackMap() {
     [track, gpsWindows],
   );
 
+  // Zoomed in, the car and handles are drawn smaller so they stay the same size on screen.
+  const markerScale = view && track ? view.width / track.viewSize.width : 1;
+
   // The selection's layers, on every drag move.
   const idealSelection = ideal.selection;
   const shape = useMemo(() => {
@@ -220,14 +236,15 @@ export function TrackMap() {
         x: car.x,
         y: car.y,
         heading: headingAt(track, car),
-        hitRadius: clamp(nearest / 2, CAR_HIT_MIN_RADIUS, CAR_HIT_RADIUS),
+        // In the car's own units, which markerScale shrinks.
+        hitRadius: clamp(nearest / 2 / markerScale, CAR_HIT_MIN_RADIUS, CAR_HIT_RADIUS),
       },
       edges: [
-        tickAt(track, ends[0], HANDLE_HALF_LENGTH),
-        tickAt(track, ends[1], HANDLE_HALF_LENGTH),
+        tickAt(track, ends[0], HANDLE_HALF_LENGTH * markerScale),
+        tickAt(track, ends[1], HANDLE_HALF_LENGTH * markerScale),
       ] as const,
     };
-  }, [track, selection, idealShape, idealSelection]);
+  }, [track, selection, markerScale, idealShape, idealSelection]);
 
   // Lap mode: the window to highlight, as lap percent. While the slider is dragged,
   // where it is now; otherwise the committed window (?p=, set by the slider or by
@@ -357,12 +374,35 @@ export function TrackMap() {
 
   // Pointer events end or cancel the drag only for the pointer that started it.
   const isDragPointer = (e: ReactPointerEvent) => dragRef.current?.pointerId === e.pointerId;
+  const endPan = (e: ReactPointerEvent) => {
+    if (panRef.current?.pointerId === e.pointerId) panRef.current = null;
+  };
   const handlePointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
+    endPan(e);
     if (isDragPointer(e)) finishDrag();
   };
   const handlePointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
+    endPan(e);
     if (isDragPointer(e)) cancelDrag();
   };
+
+  // Scroll (or pinch) to zoom about the pointer. A native listener: React's onWheel is
+  // passive, so it couldn't stop the page from scrolling or zooming too.
+  const hasMap = !!(track && base && shape);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!zoomable || !svg || !track) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toSvgPoint(svg, e);
+      if (!p) return;
+      // Pinch arrives as ctrl+wheel with small deltas: scale those up.
+      const factor = Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
+      setView((v) => zoomView(v, track.viewSize, factor, p));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [zoomable, track, hasMap]);
 
   // Esc abandons the drag and puts the window back where it was.
   useEffect(() => {
@@ -466,7 +506,18 @@ export function TrackMap() {
         // nearest in time to the car wins, so any pass of the road can be picked
         // (an out-lap or the pit lane too, however long ago it was driven).
         const hit = nearestSample(track, p.x, p.y, current.center, ROAD_HIT_PX * p.unitsPerPx);
-        if (!hit) return;
+        if (!hit) {
+          if (view) {
+            const { clientX: x, clientY: y, pointerId } = e;
+            panRef.current = { pointerId, x, y, view, unitsPerPx: p.unitsPerPx };
+            try {
+              svg.setPointerCapture(pointerId);
+            } catch {
+              // The pointer is already gone; nothing to pan.
+            }
+          }
+          return;
+        }
         // Lap mode: only the active lap's own road counts.
         const lap = lapScope?.lap;
         if (lap && (hit.time < lap.window[0] || hit.time > lap.window[1])) return;
@@ -484,11 +535,18 @@ export function TrackMap() {
       dragRef.current = drag;
       setDragMode(drag.mode);
     },
-    [track, selectionRef, update, lapScope],
+    [track, selectionRef, update, view, lapScope],
   );
 
   const handlePointerMove = useCallback(
     (e: ReactPointerEvent<SVGSVGElement>) => {
+      const pan = panRef.current;
+      if (pan && track && e.pointerId === pan.pointerId) {
+        const dx = (pan.x - e.clientX) * pan.unitsPerPx;
+        const dy = (pan.y - e.clientY) * pan.unitsPerPx;
+        setView(panView(pan.view, track.viewSize, dx, dy));
+        return;
+      }
       const drag = dragRef.current;
       const svg = svgRef.current;
       const current = selectionRef.current;
@@ -537,6 +595,9 @@ export function TrackMap() {
         svgRef={svgRef}
         ghostRef={ghostRef}
         viewSize={track.viewSize}
+        view={view}
+        markerScale={markerScale}
+        pannable={view !== null}
         road={base.road}
         gaps={base.gaps}
         start={finishLine ?? base.start}
@@ -556,11 +617,34 @@ export function TrackMap() {
         onLostPointerCapture={handlePointerUp}
       />
 
-      <p className={styles.hint}>
-        {shownApplied
-          ? "Drag the arrow to move the window. Drag a handle to resize"
-          : "Drag the car or click the track to select a window"}
-      </p>
+      <div className={styles.footer}>
+        <p className={styles.hint}>
+          {shownApplied
+            ? "Drag the arrow to move the window. Drag a handle to resize"
+            : "Drag the car or click the track to select a window"}
+          {zoomable && " · scroll to zoom · drag empty space to pan"}
+        </p>
+        {zoomable && (
+          <div className={styles.zoomButtons}>
+            <IconButton
+              label="Zoom in"
+              onClick={() => setView((v) => zoomView(v, track.viewSize, 0.5))}
+            >
+              <ZoomIn />
+            </IconButton>
+            <IconButton
+              label="Zoom out"
+              onClick={() => setView((v) => zoomView(v, track.viewSize, 2))}
+              disabled={!view}
+            >
+              <ZoomOut />
+            </IconButton>
+            <IconButton label="Fit track" onClick={() => setView(null)} disabled={!view}>
+              <Scan />
+            </IconButton>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

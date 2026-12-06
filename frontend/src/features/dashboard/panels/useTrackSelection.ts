@@ -14,7 +14,12 @@ import {
   timeAtDistance,
   type Track,
 } from "@features/dashboard/utils/trackmap";
-import { clampWindow, type RunTime, type TimeWindow } from "@features/dashboard/utils/time";
+import {
+  clampWindow,
+  sameWindow,
+  type RunTime,
+  type TimeWindow,
+} from "@features/dashboard/utils/time";
 
 // The track map's selection: the car's time and `halfM` metres of road either
 // side of it, so the window looks symmetric around the car on the map. Its time
@@ -51,9 +56,6 @@ const defaultSelection = (track: Track): TrackSelection => {
   const halfM = clampHalf(track, DEFAULT_HALF_M);
   return { center: timeAtDistance(track, halfM, "end"), halfM };
 };
-
-const sameWindow = (a: TimeWindow | null, b: TimeWindow | null) =>
-  a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 1 && Math.abs(a[1] - b[1]) < 1);
 
 // Lap mode: the slider moves along one lap (`lap`), and its window is a stretch
 // of the lap in lap percent (?p=) rather than a time window (?t=).

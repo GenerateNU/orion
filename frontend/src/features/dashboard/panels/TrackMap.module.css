@@ -300,6 +300,28 @@
   pointer-events: none;
 }
 
+/* Hint on the left, zoom buttons (expanded map) on the right. */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.zoomButtons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Zoomed in: empty space drags the map. */
+.pannable {
+  cursor: grab;
+}
+
+.pannable:active {
+  cursor: grabbing;
+}
+
 .hint {
   margin: 0;
   font: var(--type-body-s);

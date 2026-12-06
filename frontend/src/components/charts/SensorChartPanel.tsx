@@ -1,11 +1,12 @@
-import { useEffect, useId, useState } from "react";
-import { Layers, MoreHorizontal, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Layers, Maximize2, MoreHorizontal, Plus, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import Button from "@components/ui/Button";
 import EmptyState from "@components/ui/EmptyState";
 import LoadingState from "@components/ui/LoadingState";
 import Notice from "@components/ui/Notice";
 import IconButton from "@components/ui/IconButton";
 import Menu, { MenuItem, MenuSeparator } from "@components/ui/Menu";
+import Modal from "@components/ui/Modal";
 import Select from "@components/ui/Select";
 import { useSensors } from "@hooks/useSensors";
 import { useLapMode } from "@features/dashboard/data/useDashboardData";
@@ -18,7 +19,9 @@ import {
   usePercentWindow,
   useSelectedLaps,
   useVisibleWindow,
+  useZoomLimit,
 } from "@features/dashboard/state/useDashboard";
+import { sameWindow } from "@features/dashboard/utils/time";
 import { cx } from "@utils/classNames";
 import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
@@ -258,9 +261,12 @@ type GraphCardProps = {
 function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCardProps) {
   const [editing, setEditing] = useState(false);
   const actions = useGraphViews.getState();
+  const [expanded, setExpanded] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
 
   return (
     <PlotCard
+      ref={cardRef}
       title={
         editing ? (
           <SensorPicker
@@ -287,27 +293,37 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
       }
       unit={editing ? undefined : unit}
       actions={
-        <Menu
-          trigger={
-            <IconButton label={`Options for ${graph.channel}`}>
-              <MoreHorizontal />
-            </IconButton>
-          }
-          onCloseAutoFocus={(e) => e.preventDefault()}
-        >
-          <MenuItem onSelect={() => setEditing(true)}>Change channel</MenuItem>
-          <MenuItem onSelect={() => actions.duplicateGraph(graph.id)}>Duplicate graph</MenuItem>
-          {otherTabs.length > 0 && <MenuSeparator />}
-          {otherTabs.map((tab) => (
-            <MenuItem key={tab.id} onSelect={() => actions.moveGraph(graph.id, tab.id)}>
-              Move to {tab.name}
+        <>
+          <IconButton
+            label="Expand"
+            className={styles.expandButton}
+            onClick={() => setExpanded(true)}
+            disabled={missing}
+          >
+            <Maximize2 />
+          </IconButton>
+          <Menu
+            trigger={
+              <IconButton label={`Options for ${graph.channel}`}>
+                <MoreHorizontal />
+              </IconButton>
+            }
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <MenuItem onSelect={() => setEditing(true)}>Change channel</MenuItem>
+            <MenuItem onSelect={() => actions.duplicateGraph(graph.id)}>Duplicate graph</MenuItem>
+            {otherTabs.length > 0 && <MenuSeparator />}
+            {otherTabs.map((tab) => (
+              <MenuItem key={tab.id} onSelect={() => actions.moveGraph(graph.id, tab.id)}>
+                Move to {tab.name}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuItem danger onSelect={() => actions.removeGraph(graph.id)}>
+              Remove graph
             </MenuItem>
-          ))}
-          <MenuSeparator />
-          <MenuItem danger onSelect={() => actions.removeGraph(graph.id)}>
-            Remove graph
-          </MenuItem>
-        </Menu>
+          </Menu>
+        </>
       }
     >
       {missing ? (
@@ -315,7 +331,39 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
       ) : (
         <GraphChart name={graph.channel} unit={unit} height={height} />
       )}
+      <Modal
+        title={unit ? `${graph.channel} (${unit})` : graph.channel}
+        size="expanded"
+        open={expanded}
+        onOpenChange={setExpanded}
+        animateFrom={cardRef}
+        actions={<ZoomButtons />}
+      >
+        <SensorChart name={graph.channel} unit={unit} height="fill" wheelZoom />
+      </Modal>
     </PlotCard>
+  );
+}
+
+// The expanded chart's zoom controls. They change the shared window, so every chart follows.
+function ZoomButtons() {
+  const { zoomBy, resetWindow } = useDashboardActions();
+  const visible = useVisibleWindow();
+  const zoomed = visible !== null;
+  // Zooming out stops at the window set when the zoom started; Reset goes to the whole run.
+  const atLimit = sameWindow(visible, useZoomLimit());
+  return (
+    <>
+      <IconButton label="Zoom in" onClick={() => zoomBy(0.5)}>
+        <ZoomIn />
+      </IconButton>
+      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={atLimit}>
+        <ZoomOut />
+      </IconButton>
+      <IconButton label="Reset zoom" onClick={() => resetWindow()} disabled={!zoomed}>
+        <RotateCcw />
+      </IconButton>
+    </>
   );
 }
 

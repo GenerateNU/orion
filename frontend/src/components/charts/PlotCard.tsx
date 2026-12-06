@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { ChartTooltipRow } from "./ChartTooltip";
 import { seriesColor } from "./series";
 import styles from "./PlotCard.module.css";
@@ -14,12 +14,14 @@ type PlotCardProps = {
   actions?: ReactNode;
   // The chart, e.g. a TimeSeriesChart with xAxis="track".
   children: ReactNode;
+  // The card element, e.g. for a Modal's animateFrom.
+  ref?: Ref<HTMLElement>;
 };
 
 // Figma "Plot Card": Mode (Single | Compare). A chart with a header; the chart is the child.
-export default function PlotCard({ title, unit, readout, actions, children }: PlotCardProps) {
+export default function PlotCard({ title, unit, readout, actions, children, ref }: PlotCardProps) {
   return (
-    <section className={styles.card}>
+    <section ref={ref} className={styles.card}>
       <header className={styles.header}>
         <h3 className={styles.title}>{title}</h3>
         {unit && <span className={styles.unit}>{unit}</span>}

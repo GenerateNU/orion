@@ -6,12 +6,17 @@ import type { MetricsResponse } from "@schemas/metrics.schema";
 import type { RunResponse } from "@schemas/run.schema";
 import { runDataKeys, runKeys } from "@api/queryKeys";
 import { useRun } from "@hooks/useRuns";
-import { useDashboardStoreApi } from "@features/dashboard/state/dashboardStore";
+import {
+  useDashboardStoreApi,
+  type DashboardInteraction,
+} from "@features/dashboard/state/dashboardStore";
 import { activeLapOf, lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
 import type { DashboardSearch } from "@features/dashboard/utils/search";
 import { canonicalPercentWindow } from "@features/dashboard/utils/trackmap";
 import {
   clampWindow,
+  sameWindow,
+  zoomWindow,
   runTimeline,
   type RunTime,
   type TimeWindow,
@@ -63,6 +68,16 @@ export const useVisibleWindow = (): TimeWindow | null => {
   const draft = useStore(useDashboardStoreApi(), (state) => state.draftWindow);
   const committed = useCommittedWindow();
   return draft ?? committed;
+};
+
+// How far zooming out may go: the window set when the zoom started (null: the whole
+// run). Any other window change (brush, laps, track map, reset) starts a new zoom.
+const zoomLimit = (zoom: DashboardInteraction["zoom"], committed: TimeWindow | null) =>
+  zoom && sameWindow(zoom.at, committed) ? zoom.base : committed;
+
+export const useZoomLimit = (): TimeWindow | null => {
+  const zoom = useStore(useDashboardStoreApi(), (state) => state.zoom);
+  return zoomLimit(zoom, useCommittedWindow());
 };
 
 // The graph tab named in ?view=, if any. It may not exist (a stale link): callers
@@ -202,6 +217,31 @@ export const useDashboardActions = () => {
       });
     };
 
+    // One zoom step. `step` gets the window shown, the limit and the run length, and
+    // returns the new window, null for back at the limit; the limit is kept for the next step.
+    const zoom = (
+      step: (
+        current: TimeWindow | null,
+        limit: TimeWindow | null,
+        durationMs: number,
+      ) => TimeWindow | null,
+    ) => {
+      const runTimes = timeline();
+      if (!runTimes) return;
+      const { draftWindow, zoom: last, setDraftWindow, setZoom } = store.getState();
+      setDraftWindow(null);
+      navigate({
+        search: (prev: DashboardSearch): DashboardSearch => {
+          const base = zoomLimit(last, prev.t ?? null);
+          const next = step(draftWindow ?? prev.t ?? null, base, runTimes.durationMs);
+          const t = next ? clampWindow(next, runTimes.durationMs) : base;
+          setZoom({ base, at: t });
+          return { ...prev, t: t ?? undefined };
+        },
+        replace: true,
+        resetScroll: false,
+      });
+    };
     // Percent window changes replace the history entry too, like setWindow.
     const setPercentWindow = (window: TimeWindow | null) =>
       navigate({
@@ -227,6 +267,11 @@ export const useDashboardActions = () => {
       // On release: clamped, written to the URL, and the detail data fetched.
       commitWindow: (window: TimeWindow) => setWindow(window),
       resetWindow: () => setWindow(null),
+      // Wheel zoom, once scrolling stops: `next` from inside useZoomLimit, null back at it.
+      zoomTo: (next: TimeWindow | null) => zoom(() => next),
+      // Zoom buttons: scale the window about its centre (factor < 1 zooms in).
+      zoomBy: (factor: number) =>
+        zoom((current, limit, durationMs) => zoomWindow(current, limit ?? [0, durationMs], factor)),
       // Lap mode: the window is a stretch of the lap, in lap percent.
       commitPercentWindow: (window: TimeWindow) => setPercentWindow(window),
       resetPercentWindow: () => setPercentWindow(null),
