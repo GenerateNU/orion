@@ -113,8 +113,8 @@ def test_with_one_lap_the_ideal_lap_is_that_lap_not_closed():
     # Half a circle: closing it would add the 100 m straight line back across.
     theta = np.linspace(0, np.pi, 500)
     x, y = RADIUS_M * np.sin(theta), RADIUS_M * (1 - np.cos(theta))
-    times = pd.Series(START + pd.to_timedelta(np.arange(500) * DT_S, unit="s"))
-    ideal = build_ideal_lap(x, y, np.ones(500, dtype=np.int64), times)
+    time_s = np.arange(500, dtype=np.float64) * DT_S
+    ideal = build_ideal_lap(x, y, np.ones(500, dtype=np.int64), time_s)
 
     assert ideal is not None
     assert ideal.length_m == pytest.approx(np.pi * RADIUS_M, rel=0.01)
@@ -128,7 +128,9 @@ def test_with_too_few_laps_gps_jumps_dont_count_as_driving():
     lap_ids = assign_lap_ids(positions["time"], lap_rows)
     x, y = positions["x"].to_numpy(copy=True), positions["y"].to_numpy()
     x[100] += 5000.0
-    ideal = build_ideal_lap(x, y, lap_ids, positions["time"])
+    times = positions["time"]
+    time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
+    ideal = build_ideal_lap(x, y, lap_ids, time_s)
 
     assert ideal is not None
     assert ideal.length_m == pytest.approx(2 * LOOP_M, rel=0.01)
@@ -136,8 +138,8 @@ def test_with_too_few_laps_gps_jumps_dont_count_as_driving():
 
 def test_a_parked_car_has_no_ideal_lap():
     x = np.zeros(100)
-    times = pd.Series(START + pd.to_timedelta(np.arange(100) * DT_S, unit="s"))
-    assert build_ideal_lap(x, x, np.ones(100, dtype=np.int64), times) is None
+    time_s = np.arange(100, dtype=np.float64) * DT_S
+    assert build_ideal_lap(x, x, np.ones(100, dtype=np.int64), time_s) is None
 
 
 # ---- Picking the ideal lap ---------------------------------------------------
@@ -234,9 +236,13 @@ def percents(s, time_s=None, lap_ids=None, length_m=100.0):
     points 100 s apart (so no match is too far ahead) unless `time_s` is given."""
     s = np.array(s, dtype=float)
     time_s = 100.0 * np.arange(len(s)) if time_s is None else time_s
-    times = pd.Series(START + pd.to_timedelta(time_s, unit="s"))
     lap_ids = np.ones(len(s), dtype=np.int64) if lap_ids is None else lap_ids
-    return lap_percents(s, times, np.array(lap_ids, dtype=np.int64), length_m)
+    return lap_percents(
+        s,
+        np.asarray(time_s, dtype=float),
+        np.array(lap_ids, dtype=np.int64),
+        length_m,
+    )
 
 
 @pytest.mark.parametrize(

@@ -30,7 +30,7 @@ class LapProgressStep(PipelineStep):
 
     reader: OrionDBClient
     # The ideal lap `transform` built, written to `ideal_lap` alongside the page.
-    ideal_lap_rows: pd.DataFrame = pd.DataFrame()
+    ideal_lap_rows: pd.DataFrame
 
     def prepare(self, ctx: RunContext) -> None:
         super().prepare(ctx)
@@ -63,8 +63,9 @@ class LapProgressStep(PipelineStep):
         origin = (float(df["latitude"].iloc[0]), float(df["longitude"].iloc[0]))
         x, y = to_local_xy(df["latitude"], df["longitude"], origin)
         lap_ids = df["lap_id"].to_numpy(dtype=np.int64)
+        time_s = (df["time"] - df["time"].iloc[0]).dt.total_seconds().to_numpy()
 
-        ideal = build_ideal_lap(x, y, lap_ids, df["time"])
+        ideal = build_ideal_lap(x, y, lap_ids, time_s)
         if ideal is None:
             percent = np.zeros(len(df))
         else:
@@ -80,7 +81,7 @@ class LapProgressStep(PipelineStep):
                     }
                 )
             s = distance_along(ideal, x, y)
-            percent = lap_percents(s, df["time"], lap_ids, ideal.length_m)
+            percent = lap_percents(s, time_s, lap_ids, ideal.length_m)
 
         return pd.DataFrame(
             {

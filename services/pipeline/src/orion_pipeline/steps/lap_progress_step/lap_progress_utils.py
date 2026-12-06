@@ -60,7 +60,7 @@ def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
 
 
 def build_ideal_lap(
-    x: FloatArray, y: FloatArray, lap_ids: IntArray, times: pd.Series
+    x: FloatArray, y: FloatArray, lap_ids: IntArray, time_s: FloatArray
 ) -> IdealLap | None:
     """The lap every point is measured along: the most typical of the run's middle
     laps, lightly smoothed.
@@ -69,11 +69,12 @@ def build_ideal_lap(
     used instead, as driven: not closed into a loop or smoothed, so that lap reads
     0-100%. Steps faster than `MAX_SPEED_MPS` are GPS jumps, so they don't count.
     None if that lap is under a few meters.
+
+    `time_s` is each point's time in seconds since the run's first position.
     """
     laps = middle_laps(x, y, lap_ids)
     if laps:
         return smooth_loop(laps[find_medoid(laps)])
-    time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
 
     def driven_m(i: int) -> float:
         m = lap_ids == i
@@ -170,11 +171,13 @@ def loop_directions(path: IdealLap) -> tuple[FloatArray, FloatArray]:
 
 
 def lap_percents(
-    s: FloatArray, times: pd.Series, lap_ids: IntArray, length_m: float
+    s: FloatArray, time_s: FloatArray, lap_ids: IntArray, length_m: float
 ) -> FloatArray:
-    """Meters along the ideal lap -> 0-100% of each lap, never going backward."""
+    """Meters along the ideal lap -> 0-100% of each lap, never going backward.
+
+    `time_s` is each point's time in seconds since the run's first position.
+    """
     # A match further ahead than the car could have driven is ignored.
-    time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
     progress = np.empty(len(s))
     progress_m = progress_time = 0.0
     for i in range(len(s)):
