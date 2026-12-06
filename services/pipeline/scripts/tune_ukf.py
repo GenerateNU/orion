@@ -5,17 +5,17 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
+from orion_pipeline.geo import to_local_xy
 from orion_pipeline.steps.state_estimation.state import PX, PY
 from orion_pipeline.steps.state_estimation.state_model_config import (
-    GPS_STD_M,
-    GYRO_STD_RADPS,
-    SPEED_STD_MPS,
+    GPS,
+    SENSORS,
     UKFConfig,
 )
-from orion_pipeline.steps.state_estimation.ukf_step import UKFStep
-from orion_pipeline.steps.state_estimation.urts_smoother import URTS
+from orion_pipeline.steps.state_estimation.ukf_runner import UKFRunner
+from orion_pipeline.steps.state_estimation.urts_smoother import smooth
 
-# Noise std per sensor, in the filter's units. Defaults: 1.5 m, 0.5 m/s, 0.05 rad/s
+# UKFConfig noise std fields to sweep. Defaults: 3.4 m, 2.0 m/s, 0.5 rad/s
 GRID = {
     "gps_std_m": [0.3, 0.5, 0.75, 1.0, 1.5],
     "speed_std_mps": [2.0, 3.0, 4.0, 6.0, 8.0],
@@ -39,7 +39,7 @@ def load_readings(args: argparse.Namespace) -> pd.DataFrame:
     client = OrionDBClient(
         make_sync_engine(settings.orion_database_url), settings.pipeline_page_size
     )
-    query = select_cleaned_readings(args.run_id, UKFConfig().sensors.keys())
+    query = select_cleaned_readings(args.run_id, SENSORS)
     return client.read_frame(query.order_by(None).order_by("time", "sensor"))
 
 
@@ -48,7 +48,7 @@ def shift_gps(readings: pd.DataFrame, shift_s: float) -> pd.DataFrame:
     if shift_s == 0:
         return readings
     out = readings.copy()
-    is_gps = out["sensor"] == "gps_location"
+    is_gps = out["sensor"] == GPS
     # Whole microseconds, so the shifted times fit the column's datetime64[us]
     delta = pd.Timedelta(seconds=shift_s).round("us")
     out["time"] = out["time"].where(~is_gps, out["time"] + delta)
@@ -60,29 +60,30 @@ def split_holdout(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(readings without every Nth GPS fix, the withheld fixes). The first fix
     is always kept, since it sets the filter's origin."""
-    is_gps = (readings["sensor"] == "gps_location").to_numpy()
+    is_gps = (readings["sensor"] == GPS).to_numpy()
     gps_index = np.cumsum(is_gps) - 1
     held = is_gps & (gps_index % every == every - 1)
     return readings[~held], readings[held]
 
 
 def score(train: pd.DataFrame, held: pd.DataFrame, cfg: UKFConfig) -> float:
-    ukf = UKFStep(cfg)
+    ukf = UKFRunner(cfg)
     ticks = ukf.push(train) + ukf.flush()
     if not ticks:
         return float("nan")
-    smoothed = URTS.smooth_ticks(ticks)
     est = pd.DataFrame(
-        [s.state[[PX, PY]] for s in smoothed],
-        index=pd.DatetimeIndex([s.time for s in smoothed]),
+        [x[[PX, PY]] for x in smooth(ticks)],
+        index=pd.DatetimeIndex([t.time for t in ticks]),
         columns=["x", "y"],
     )
     est = est[~est.index.duplicated()]
 
+    assert ukf.origin is not None
+    lat, lon = np.array(held["values"].tolist()).T
+    x, y = to_local_xy(lat, lon, ukf.origin)
     truth = pd.DataFrame(
-        [ukf._to_xy(*v) for v in held["values"]],
+        {"x": x, "y": y},
         index=pd.DatetimeIndex(held["time"].dt.floor(cfg.tick)),
-        columns=["x", "y"],
     )
     # Only fixes the filter was running at (not before startup or in a gap)
     truth = truth[truth.index.isin(est.index)]
@@ -93,23 +94,16 @@ def score(train: pd.DataFrame, held: pd.DataFrame, cfg: UKFConfig) -> float:
 
 
 def make_config(
-    gps_std_m: float = GPS_STD_M,
-    speed_std_mps: float = SPEED_STD_MPS,
-    gyro_std_radps: float = GYRO_STD_RADPS,
+    gps_std_m: float = UKFConfig.gps_std_m,
+    speed_std_mps: float = UKFConfig.speed_std_mps,
+    gyro_std_radps: float = UKFConfig.gyro_std_radps,
 ) -> UKFConfig:
-    """The default config with new noise stds. Gating settings are kept."""
-    base = UKFConfig()
-    stds = {
-        "gps_location": gps_std_m,
-        "vcu_speed": speed_std_mps,
-        "vcu_imu_gyro": gyro_std_radps,
-    }
+    """The default config with the given sensor noise stds."""
     return replace(
-        base,
-        sensors={
-            name: replace(cfg, noise_std=stds.get(name, cfg.noise_std))
-            for name, cfg in base.sensors.items()
-        },
+        UKFConfig(),
+        gps_std_m=gps_std_m,
+        speed_std_mps=speed_std_mps,
+        gyro_std_radps=gyro_std_radps,
     )
 
 
@@ -162,7 +156,7 @@ def main() -> None:
         )
     counts = readings["sensor"].value_counts()
     print("readings per sensor:", counts.to_dict())
-    if counts.get("gps_location", 0) < 2:
+    if counts.get(GPS, 0) < 2:
         raise SystemExit("Need at least two gps_location readings.")
 
     print("Lag sweep:" if args.gps_shift_s is None else "Using given GPS shift")
@@ -182,7 +176,7 @@ def main() -> None:
         rows.append({**params, "gps_shift_s": shift, "rmse_m": rmse})
         print(f"[{i}/{len(combos)}] {params} -> {rmse:.3f}")
 
-    results = pd.DataFrame(rows).sort_values("holdout_rmse_m")
+    results = pd.DataFrame(rows).sort_values("rmse_m")
     print("\nBest 10:\n", results.head(10).to_string(index=False))
     if args.out:
         results.to_csv(args.out, index=False)

@@ -94,7 +94,7 @@ async def get_lap_sensor_data(
 
     A lap with no positions in the percent range comes back with empty series. If
     none of the laps has any, it's a 404 (e.g. the pipeline hasn't processed the
-    run, or it has fewer than 3 laps).
+    run).
     """
     names = [name.strip() for name in sensors.split(",") if name.strip()]
     return await service.get_lap_sensor_data(

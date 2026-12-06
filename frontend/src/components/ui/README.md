@@ -21,7 +21,7 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `ButtonLink`                          | Button       | Same as Button, plus router link props (`to`, `params`, `disabled`).                                                                 |
 | `IconButton`                          | Icon Button  | `label` (required: accessible name and tooltip); `variant`: `ghost` \| `secondary`; `pressed` for toggles. Child: a lucide icon.     |
 | `Input`                               | Input        | `label`, `helper`, `error` (replaces helper, marks invalid), `icon`, `variant`: `text` \| `timestamp` (mono font).                   |
-| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`. No other props.           |
+| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`, `size` (`md` \| `sm`).    |
 | `Search`                              | Search       | `aria-label` (required), plus native input props (`placeholder`, `value`, `onChange`…).                                              |
 | `Checkbox`                            | Checkbox     | `label`, `indeterminate` (Figma "Mixed"), plus native checkbox props (`checked`, `onChange`…).                                       |
 | `Toggle`                              | Toggle       | `label`, plus native checkbox props; renders as a switch. Use it for every on/off switch.                                            |
@@ -62,8 +62,11 @@ The Runs calendar page (`views/RunsView`, Figma "Runs · Calendar") is built fro
 local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
 
 - `components/calendar/MonthCalendar` (Calendar): `month`, `runsByDay` (from `groupRunsByDay`),
-  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onToday`. Month header with
-  previous/next and Today, then a Monday-first grid of six weeks.
+  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onMonthSelect`, `onToday`. Month
+  header (a MonthPicker) with previous/next and Today, then a Monday-first grid of six weeks.
+- `components/calendar/MonthPicker` (–; Figma's "Date picker" is a placeholder): `month`,
+  `label`, `onMonthSelect`. The month heading as a button opening a popover: year ‹ ›, then its
+  twelve months.
 - `components/calendar/CalendarDay` (a Month grid cell): `day`, `runs`, `selected`, `isToday`,
   `lineCount`, `onSelect`. The date, then each run's start time with a status dot, as many as
   `lineCount` allows; when they don't all fit, the last line is "+N more".

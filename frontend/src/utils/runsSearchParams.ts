@@ -1,11 +1,12 @@
 import { isDayKey, isMonthKey, type DayKey, type MonthKey } from "@utils/calendar";
 
 // The Runs calendar's search params, so the selection survives a refresh and the
-// browser's back button from a dashboard: ?month=2026-08&day=2026-08-15&run=<run id>
+// browser's back button from a dashboard: ?month=2026-08&day=2026-08-15&run=<run id>.
+// With no params the page shows today's month with today's panel open.
 export type RunsSearch = {
   // Month shown; absent means the current month (or the selected day's month).
   month?: MonthKey;
-  // Selected day: opens the day panel.
+  // Selected day, shown in the day panel; absent means today.
   day?: DayKey;
   // Selected run id within that day.
   run?: string;

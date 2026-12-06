@@ -16,7 +16,8 @@ lap_progress_step   1. pick the laps the ideal lap can come from
    │                2. pick the ideal lap from them
    │                3. measure every point along the ideal lap
    ▼
-lap_progress        run_id, time, lap_id, lap_percent (0-100, never NULL)
+lap_progress        run_id, time, lap_id, lap_percent (0-100, never NULL),
+                    for every position of every run
    │
 backend             GET /runs/{id}/laps/sensors/data?lap_ids=3&lap_ids=5
                     gives every sensor reading its lap_percent
@@ -35,8 +36,12 @@ The ideal lap is picked from every lap except:
 | The last lap | It stops wherever the run stops. |
 | A lap longer than 1.5 × the median lap | Two laps merged by a missed crossing. It would win the medoid (it covers the track twice) and double the ideal lap's length. |
 
-A run with 1 or 2 laps has no lap left, so it gets no `lap_progress` rows: there's
-no complete loop from the line back to the line to measure along.
+A run with 1 or 2 laps has no lap left, so its ideal lap is instead the lap that
+**drove furthest**, used as driven: not closed into a loop and not smoothed (see
+section 2). That lap is measured along itself, so it reads 0% to 100%. With 2 laps,
+the other lap is measured along it and usually doesn't. Steps faster than 40 m/s
+(`MAX_SPEED_MPS`) are GPS jumps and don't count as driving. A car that never drove
+more than a few meters has no lap to measure along, so every point reads 0%.
 
 ## 2. Pick the ideal lap
 
@@ -72,9 +77,14 @@ differs between laps (lower is better):
 
 The step's own table, `lap_progress`: one row per `estimated_car_state` row (same
 `run_id` and `time`), with the `lap_id` the point falls in and its `lap_percent`.
-The step uses the default step flow (`prepare` deletes the run's rows, `transform`
-computes them, `write` appends them), so a re-run replaces them. The ideal lap is
-rebuilt each run and not stored.
+The ideal lap itself goes in `ideal_lap`: one row per point (`run_id`, `point`
+numbered round the loop from the start/finish line, `latitude`, `longitude`,
+`lap_percent`), one every meter. The step writes both tables: `prepare` deletes the
+run's rows in each, `transform` computes them, `write` appends them, so a re-run
+replaces them. A run with fewer than 3 laps gets `lap_progress` rows but no
+`ideal_lap` rows: its ideal lap is an open path (the lap as driven), and the
+dashboard draws the ideal lap as a closed loop, which would add a false line from
+its end back to its start.
 
 ## 5. Backend
 
@@ -93,6 +103,12 @@ a 404.
 
 The time-based `GET /runs/{run_id}/sensors/data` is unchanged.
 
+`GET /runs/{run_id}/ideal-lap` returns the ideal lap itself, for the dashboard's
+track map to draw: `[lat, lon]` every meter round the loop, each with its lap
+percent. It reads the step's `ideal_lap` rows (`select_ideal_lap`), so it's exactly
+the line the step measured along. 404 for a run with no rows: fewer than 3 laps, or
+not processed by the lap progress step since `ideal_lap` was added.
+
 ## Constants
 
 At the top of `lap_progress_utils.py`. They are starting values, checked on a
@@ -109,7 +125,9 @@ handful of runs.
 
 ## Limitations
 
-- Runs with fewer than 3 laps get no percentages.
+- In a run with 2 laps, the other lap is measured along the one that drove
+  furthest, which may include the pits or stop partway round, so it usually
+  doesn't read 0-100%.
 - Pit, pre-lap and stopped points still get a percentage (from the nearest track
   position), so they look odd in % charts.
 - Backend readings after a data gap take the nearest position's percentage, however
@@ -124,7 +142,8 @@ handful of runs.
 
 | Where | What |
 | --- | --- |
-| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`) |
-| `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py` | The `lap_progress` table |
+| `services/pipeline/src/orion_pipeline/steps/lap_progress_step/` | The step (`lap_progress_step.py`) and its helpers (`lap_progress_utils.py`): building the ideal lap and measuring every position along it |
+| `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py`, `ideal_lap_model.py` | The `lap_progress` and `ideal_lap` tables |
 | `services/backend/src/orion_backend/services/sensor_service.py` | `get_lap_sensor_data` |
-| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py` | Tests |
+| `services/backend/src/orion_backend/services/ideal_lap_service.py` | `GET /runs/{run_id}/ideal-lap` |
+| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py` | Tests |

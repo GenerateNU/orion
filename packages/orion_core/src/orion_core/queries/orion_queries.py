@@ -13,6 +13,7 @@ from orion_core.models.orion import (
     CleanedData,
     EstimatedCarState,
     GraphTab,
+    IdealLapPoint,
     Lap,
     LapProgress,
     PipelineRun,
@@ -45,7 +46,7 @@ def select_estimated_positions(run_id: str) -> Select[datetime, float, float]:
     return (
         select(
             EstimatedCarState.time,
-            EstimatedCarState.lattitude,
+            EstimatedCarState.latitude,
             EstimatedCarState.longitude,
         )
         .where(EstimatedCarState.run_id == run_id)
@@ -60,7 +61,7 @@ def select_estimated_positions_between(
     return (
         select(
             EstimatedCarState.time,
-            EstimatedCarState.lattitude,
+            EstimatedCarState.latitude,
             EstimatedCarState.longitude,
         )
         .where(
@@ -84,6 +85,18 @@ def select_lap_percents(
             LapProgress.lap_percent.between(start_percent, end_percent),
         )
         .order_by(LapProgress.lap_id, LapProgress.time)
+    )
+
+
+def select_ideal_lap(run_id: str) -> Select[float, float, float]:
+    """One run's ideal lap: (lat, lon, lap_percent) of each point, in order round
+    the loop from the start/finish line."""
+    return (
+        select(
+            IdealLapPoint.latitude, IdealLapPoint.longitude, IdealLapPoint.lap_percent
+        )
+        .where(IdealLapPoint.run_id == run_id)
+        .order_by(IdealLapPoint.point)
     )
 
 
@@ -134,6 +147,17 @@ def select_active_pipeline_run(run_id: str) -> Select[PipelineRun]:
             PipelineRun.status.in_([PipelineStatus.QUEUED, PipelineStatus.RUNNING]),
         )
         .limit(1)
+    )
+
+
+def select_next_queued_job() -> Select[PipelineRun]:
+    """The oldest queued job, locked; SKIP LOCKED so two workers never claim the same one."""
+    return (
+        select(PipelineRun)
+        .where(PipelineRun.status == PipelineStatus.QUEUED)
+        .order_by(PipelineRun.queued_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
     )
 
 

@@ -21,8 +21,16 @@
   --track-casing: color-mix(in srgb, var(--text-muted) 14%, transparent);
   --track-window: var(--accent-red);
   --track-handle: var(--text-primary);
+  /* The car's body: a lighter, brighter red than the window (--accent-red), so it
+     stands out on it. */
+  --track-car: #ee2a46;
+  /* The car's tyres and cockpit: near-black in both themes, like real tyres. */
+  --track-tyre: #0b0b0c;
   --track-start: var(--data-start-finish);
-  --track-gps: var(--status-info);
+  /* Figma data/series-3 (off-white in dark mode, near-black in light): the one
+     series color laps don't use (utils/laps.ts LAP_SERIES), so the dots never
+     match a lap or the red window. */
+  --track-gps: var(--data-series-3);
 
   flex: 1;
   min-height: 0;
@@ -42,7 +50,9 @@
    whatever size the map is drawn at. */
 .stage path,
 .stage line,
-.stage circle {
+.stage circle,
+.stage rect,
+.stage ellipse {
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -58,12 +68,12 @@
 
 .roadCasing {
   stroke: var(--track-casing);
-  stroke-width: 16;
+  stroke-width: 18.5;
 }
 
 .road {
   stroke: var(--track-road);
-  stroke-width: 3;
+  stroke-width: 3.5;
 }
 
 /* Dropouts (no GPS for > 2 s): a dotted line instead of a solid chord. */
@@ -92,6 +102,65 @@
   fill: var(--text-muted);
   font-size: 2.4px;
   dominant-baseline: middle;
+}
+
+/* Lap mode: the ideal lap as the track (Figma "Track"), widths in screen px like
+   every stroke here: runoff, the asphalt with an edge line either side, a dashed
+   centerline, and the window's stretch as a red band. */
+.ideal path {
+  fill: none;
+  pointer-events: none;
+}
+
+.idealRunoff {
+  stroke: var(--data-grid);
+  stroke-width: 47;
+}
+
+/* 25.5 px of asphalt over 28 px of this: a 1.25 px edge line on each side. */
+.idealEdges {
+  stroke: var(--data-axis);
+  stroke-width: 28;
+}
+
+.idealAsphalt {
+  stroke: var(--data-track);
+  stroke-width: 25.5;
+}
+
+.idealCenterline {
+  stroke: var(--data-axis);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  opacity: 0.8;
+}
+
+.idealWindow {
+  stroke: var(--data-track-window);
+  stroke-width: 10;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--data-track-window) 60%, transparent));
+}
+
+/* Lap mode: each picked lap in its lap color (set inline as the group's stroke),
+   drawn like the road; its stretch inside the window drawn like the red window. */
+.lap path {
+  fill: none;
+  pointer-events: none;
+}
+
+.lapLine {
+  stroke-width: 3;
+}
+
+/* With a window set, the rest of the lap steps back; the stretch in the window
+   (lapPart) is drawn over it at full opacity, with no glow: the ideal track's red
+   band already marks the window. */
+.lapFaded {
+  opacity: 0.35;
+}
+
+.lapPart {
+  stroke-width: 4;
 }
 
 /* The selected window. */
@@ -156,15 +225,15 @@
   stroke: none;
 }
 
-/* The car: a red arrow pointing along the direction of travel, with a halo. Only
-   its grab circle takes presses: the car is drawn above the handles, and its
-   visible parts would otherwise cover them when the window is short. */
+/* The car: a top-down red race car pointing along the direction of travel, with a
+   halo. Only its grab circle takes presses: the car is drawn above the handles,
+   and its visible parts would otherwise cover them when the window is short. */
 .car {
   cursor: grab;
 }
 
 .carHalo,
-.carBody {
+.carShape {
   pointer-events: none;
 }
 
@@ -179,35 +248,78 @@
   opacity: 0.3;
 }
 
-.carBody {
-  fill: var(--track-window);
-  stroke: var(--text-on-accent);
-  stroke-width: 1.75;
+.carShape {
   filter: drop-shadow(var(--shadow-card));
 }
 
+/* A thin outline keeps the car's shape readable on the red window. */
+.carBody,
+.carTyre {
+  stroke: var(--track-tyre);
+  stroke-width: 0.5;
+}
+
+.carBody {
+  fill: var(--track-car);
+}
+
+.carTyre,
+.carCockpit {
+  fill: var(--track-tyre);
+}
+
 /* Hover time from other panels (charts). */
+/* The car at the charts' hover point: faded as a whole (not part by part, so
+   the parts don't show through each other) and never in the way of a drag. */
 .ghost {
-  fill: none;
-  stroke: var(--track-handle);
-  stroke-width: 1.5;
-  opacity: 0.75;
+  opacity: 0.4;
   pointer-events: none;
 }
 
-.start line {
-  stroke: var(--track-start);
-  stroke-width: 2;
+/* The start line: a chequered strip (TrackVisualization StartLine), squares in
+   the text and page colours like Figma's S/F flag. */
+.checker path {
+  stroke: none;
+  pointer-events: none;
 }
 
+.checkerLight {
+  fill: var(--text-primary);
+}
+
+.checkerDark {
+  fill: var(--bg-canvas);
+}
+
+/* Beside the start line; its anchor and baseline are set per map (startLabel). */
 .start text {
   fill: var(--track-start);
   font-size: 2.4px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  text-anchor: middle;
-  dominant-baseline: middle;
   pointer-events: none;
+}
+
+/* Hint on the left, zoom buttons (expanded map) on the right. */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.zoomButtons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Zoomed in: empty space drags the map. */
+.pannable {
+  cursor: grab;
+}
+
+.pannable:active {
+  cursor: grabbing;
 }
 
 .hint {

@@ -16,7 +16,6 @@ import {
   monthOfDay,
   runDayKey,
   toDayKey,
-  toMonthKey,
   type DayKey,
 } from "@utils/calendar";
 import { describeError } from "@utils/describeError";
@@ -77,6 +76,8 @@ export default function RunsView() {
   const selectedDay = search.day ?? today;
   const month = search.month ?? monthOfDay(selectedDay);
   const dayRuns = runsByDay.get(selectedDay) ?? NO_RUNS;
+  // A lone run is selected straight away (also on the default day, which has no ?run).
+  const selectedRunId = search.run ?? (dayRuns.length === 1 ? dayRuns[0].runId : null);
 
   // A day without runs points to the closest earlier and later days with some.
   // Day keys sort as strings.
@@ -112,8 +113,10 @@ export default function RunsView() {
   );
 
   const handleSelectRun = useCallback(
-    (runId: string) => setSearch({ ...search, run: runId }),
-    [search, setSearch],
+    // The day is written out: the default day (today) isn't in the URL, and a run
+    // without a day would be dropped.
+    (runId: string) => setSearch({ ...search, day: selectedDay, run: runId }),
+    [search, selectedDay, setSearch],
   );
 
   const handleSearchSelect = useCallback(
@@ -220,7 +223,9 @@ export default function RunsView() {
             today={today}
             onSelectDay={handleSelectDay}
             onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
-            onToday={() => setSearch({ ...search, month: toMonthKey(new Date()) })}
+            onMonthSelect={(next) => setSearch({ ...search, month: next })}
+            // Back to today: its month, with its day selected (and the panel open).
+            onToday={() => setSearch({ month: monthOfDay(today), day: today })}
           />
           <ResizeHandle
             className={styles.resizeHandle}
@@ -235,7 +240,7 @@ export default function RunsView() {
           <DayRunsPanel
             day={selectedDay}
             runs={dayRuns}
-            selectedRunId={search.run ?? null}
+            selectedRunId={selectedRunId}
             pendingRunId={pendingRunId}
             search={
               <RunSearch className={styles.search} rows={runRows} onSelect={handleSearchSelect} />

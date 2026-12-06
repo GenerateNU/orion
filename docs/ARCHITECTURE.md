@@ -117,7 +117,7 @@ erDiagram
     estimated_car_state {
         string run_id PK
         timestamp time PK
-        float lattitude
+        float latitude
         float longitude
     }
 ```
@@ -263,7 +263,7 @@ are stored in the units listed in the catalog.
 Input: `cleaned_data`, where every sensor reports at its own irregular rate.
 Output: `estimated_car_state`, the car's state on a uniform time grid (the target
 is 100 Hz), one row per timestep. The table currently has only position
-(`lattitude`, `longitude`). More state columns will be added as the estimator
+(`latitude`, `longitude`). More state columns will be added as the estimator
 produces them.
 
 The chosen method is an Unscented Kalman Filter with Unscented RTS smoothing,
@@ -375,6 +375,5 @@ Things that are missing or behave in surprising ways in the current code:
   new runs and queue them automatically.
 - **No downsampling** on `/state` or `/sensors/data`. A whole-run request at
   100 Hz returns every row.
-- **The column name is misspelled:** `estimated_car_state.lattitude`.
 - **No tests yet.** `services/*/tests/` are empty, and CI runs lint, format,
   docstring and type checks only.
