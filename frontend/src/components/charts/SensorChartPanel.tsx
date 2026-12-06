@@ -21,7 +21,8 @@ import {
   useVisibleWindow,
   useZoomLimit,
 } from "@features/dashboard/state/useDashboard";
-import { sameWindow } from "@features/dashboard/utils/time";
+import { samePercentWindow } from "@features/dashboard/panels/useTrackSelection";
+import { sameWindow, type TimeWindow } from "@features/dashboard/utils/time";
 import { cx } from "@utils/classNames";
 import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
@@ -263,6 +264,9 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
   const actions = useGraphViews.getState();
   const [expanded, setExpanded] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  // Lap mode: the lap percent window when the chart was expanded; zooming out stops there.
+  const percentWindow = usePercentWindow();
+  const [percentLimit, setPercentLimit] = useState<TimeWindow | null>(null);
 
   return (
     <PlotCard
@@ -297,7 +301,10 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
           <IconButton
             label="Expand"
             className={styles.expandButton}
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              setPercentLimit(percentWindow);
+              setExpanded(true);
+            }}
             disabled={missing}
           >
             <Maximize2 />
@@ -337,9 +344,15 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
         open={expanded}
         onOpenChange={setExpanded}
         animateFrom={cardRef}
-        actions={<ZoomButtons />}
+        actions={<ZoomButtons percentLimit={percentLimit} />}
       >
-        <GraphChart name={graph.channel} unit={unit} height="fill" wheelZoom />
+        <GraphChart
+          name={graph.channel}
+          unit={unit}
+          height="fill"
+          wheelZoom
+          percentLimit={percentLimit}
+        />
       </Modal>
     </PlotCard>
   );
@@ -347,17 +360,20 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
 
 // The expanded chart's zoom controls. They change the shared window, so every chart follows.
 // In lap mode they zoom the lap percent window instead, as the lap charts and track map do.
-function ZoomButtons() {
+function ZoomButtons({ percentLimit }: { percentLimit: TimeWindow | null }) {
   const { zoomBy, resetWindow, zoomPercentBy, resetPercentWindow } = useDashboardActions();
   const lapMode = useLapMode();
   const percentWindow = usePercentWindow();
   const visible = useVisibleWindow();
   const zoomLimit = useZoomLimit();
   const zoomed = lapMode ? percentWindow !== null : visible !== null;
-  // Zooming out stops at the window set when the zoom started (the whole lap in lap
-  // mode); Reset goes to the whole run or lap.
-  const atLimit = lapMode ? percentWindow === null : sameWindow(visible, zoomLimit);
-  const zoom = lapMode ? zoomPercentBy : zoomBy;
+  // Zooming out stops at the window set when the zoom started (in lap mode, when the
+  // chart was expanded); Reset goes to the whole run or lap.
+  // The whole lap (after Reset) is past the limit, so there's nothing to zoom out to there either.
+  const atLimit = lapMode
+    ? percentWindow === null || samePercentWindow(percentWindow, percentLimit)
+    : sameWindow(visible, zoomLimit);
+  const zoom = lapMode ? (factor: number) => zoomPercentBy(factor, percentLimit) : zoomBy;
   return (
     <>
       <IconButton label="Zoom in" onClick={() => zoom(0.5)}>
@@ -429,17 +445,20 @@ function SensorPicker({
 }
 
 // The picked laps by lap percent in lap mode, else the run over time.
-// The expanded view passes height="fill" and wheelZoom, so it shows the same chart as the card.
+// The expanded view passes height="fill", wheelZoom and percentLimit (how far wheel zoom
+// may zoom out in lap mode), so it shows the same chart as the card.
 function GraphChart({
   name,
   unit,
   height,
   wheelZoom,
+  percentLimit,
 }: {
   name: string;
   unit: string;
   height: number | "fill";
   wheelZoom?: boolean;
+  percentLimit?: TimeWindow | null;
 }) {
   const lapMode = useLapMode();
   const selectedLaps = useSelectedLaps();
@@ -450,6 +469,7 @@ function GraphChart({
       unit={unit}
       height={height}
       wheelZoom={wheelZoom}
+      zoomLimit={percentLimit}
       lapIds={selectedLaps}
     />
   ) : (

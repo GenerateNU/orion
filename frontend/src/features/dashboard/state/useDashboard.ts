@@ -275,20 +275,17 @@ export const useDashboardActions = () => {
       // Lap mode: the window is a stretch of the lap, in lap percent.
       commitPercentWindow: (window: TimeWindow) => setPercentWindow(window),
       resetPercentWindow: () => setPercentWindow(null),
-      // Lap mode's zoom buttons: scale the percent window about its centre; a lap or more is the whole lap.
-      zoomPercentBy: (factor: number) =>
+      // Lap mode's zoom buttons: scale the percent window about its centre, zooming out no
+      // further than `limit` (null: the whole lap).
+      zoomPercentBy: (factor: number, limit: TimeWindow | null) =>
         navigate({
           search: (prev: DashboardSearch): DashboardSearch => {
-            const [from, to] = prev.p ?? [0, 100];
-            const center = (from + to) / 2;
-            const half = ((to - from) * factor) / 2;
-            return {
-              ...prev,
-              p:
-                half * 2 >= 100
-                  ? undefined
-                  : canonicalPercentWindow([center - half, center + half]),
-            };
+            const current = prev.p ?? [0, 100];
+            const center = (current[0] + current[1]) / 2;
+            // No limit: a whole lap round the window's centre, so a window through the
+            // start/finish line isn't pushed back inside 0-100%.
+            const next = zoomWindow(current, limit ?? [center - 50, center + 50], factor) ?? limit;
+            return { ...prev, p: next ? canonicalPercentWindow(next) : undefined };
           },
           replace: true,
           resetScroll: false,

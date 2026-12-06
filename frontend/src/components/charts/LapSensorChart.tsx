@@ -15,6 +15,7 @@ import {
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
+import type { TimeWindow } from "@features/dashboard/utils/time";
 import { TimeSeriesChart, type ChartSeries } from "./TimeSeriesChart";
 
 type LapSensorChartProps = {
@@ -22,6 +23,8 @@ type LapSensorChartProps = {
   unit: string;
   height: number | "fill";
   wheelZoom?: boolean;
+  // How far wheel zoom may zoom out, in lap percent (null: the whole lap).
+  zoomLimit?: TimeWindow | null;
   // The picked laps (the URL's list): one line each, in the lap strip's colors.
   lapIds: readonly number[];
 };
@@ -40,6 +43,7 @@ export default function LapSensorChart({
   unit,
   height,
   wheelZoom,
+  zoomLimit = null,
   lapIds,
 }: LapSensorChartProps) {
   const { laps } = useLaps();
@@ -105,7 +109,13 @@ export default function LapSensorChart({
       xAxis="track"
       visibleWindow={percentWindow}
       wheelZoom={wheelZoom}
-      onZoomWindow={(window) => (window ? commitPercentWindow(window) : resetPercentWindow())}
+      zoomLimit={zoomLimit}
+      // Null is back out at the limit.
+      onZoomWindow={(window) => {
+        const next = window ?? zoomLimit;
+        if (next) commitPercentWindow(next);
+        else resetPercentWindow();
+      }}
       onCommitWindow={commitPercentWindow}
       onResetWindow={resetPercentWindow}
       onHoverTime={setHoverPercent}
