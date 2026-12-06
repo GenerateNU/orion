@@ -239,7 +239,9 @@ def test_failed_estimate_keeps_previous_output(make_run):
 
     reader.read_run_readings = broken_read
     with pytest.raises(TimeoutError):
-        make_step(reader, writer).prepare(RunContext(run_id=RUN_ID, gps_time_offset_s=0.0))
+        make_step(reader, writer).prepare(
+            RunContext(run_id=RUN_ID, gps_time_offset_s=0.0)
+        )
     assert writer.pages == ["previous output"]
 
 
