@@ -211,8 +211,10 @@ def _segments(
     gps_t: npt.NDArray[np.float64],
     cfg: LagTrackerConfig,
 ) -> list[Segment]:
-    """One lag per hop, centred on its window, then runs of equal lag merged. Hops
-    with no measurement take the nearest measured hop's lag."""
+    """One lag per hop, centred on its window, then runs of similar lag (within
+    `merge_tol_s` of the segment's lag) merged. A merged segment's lag is the mean
+    of its hops' lags, weighted by GPS samples. Hops with no measurement take the
+    nearest measured hop's lag."""
     ok = np.isfinite(window_lags)
     measured = np.flatnonzero(ok)
     hops = np.arange(len(starts))
@@ -226,22 +228,27 @@ def _segments(
     counts = np.searchsorted(gps_t, hi) - np.searchsorted(gps_t, lo)
 
     segments: list[Segment] = []
+    # The current segment's sum of lag * weight and total weight, for its mean lag.
+    # Weight is GPS samples, at least 1 so a hop with no samples still counts.
+    lag_sum = weight = 0.0
     for k in hops:
         quality = "ok" if ok[k] else "fallback"
+        lag, w = float(hop_lag[k]), float(max(counts[k], 1))
         last = segments[-1] if segments else None
-        if last and last.lag_s == hop_lag[k] and last.quality == quality:
+        if (
+            last
+            and last.quality == quality
+            and abs(last.lag_s - lag) <= cfg.merge_tol_s + 1e-9  # lag grid float noise
+        ):
             last.end_t = float(hi[k])
             last.n_samples += int(counts[k])
+            lag_sum, weight = lag_sum + lag * w, weight + w
+            last.lag_s = lag_sum / weight
         else:
             segments.append(
-                Segment(
-                    float(lo[k]),
-                    float(hi[k]),
-                    float(hop_lag[k]),
-                    int(counts[k]),
-                    quality,
-                )
+                Segment(float(lo[k]), float(hi[k]), lag, int(counts[k]), quality)
             )
+            lag_sum, weight = lag * w, w
     return segments
 
 

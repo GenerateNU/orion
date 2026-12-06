@@ -23,6 +23,8 @@ class LagTrackerConfig:
     window_s: float = 60.0
     hop_s: float = 15.0
 
+    merge_tol_s: float = 0.1
+
     # A window is only measured if it has enough GPS samples and no long silence
     # in GPS or VCU...
     min_samples: int = 30

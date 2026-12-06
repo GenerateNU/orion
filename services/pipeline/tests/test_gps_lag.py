@@ -6,7 +6,7 @@ through CleanStep in test_clean_step.py.
 
 import numpy as np
 
-from orion_pipeline.steps.clean_step.gps_lag import lag_at, track_gps_lag
+from orion_pipeline.steps.clean_step.gps_lag import _segments, lag_at, track_gps_lag
 from orion_pipeline.steps.clean_step.gps_lag_config import LagTrackerConfig
 
 # A window straddling a jump sees both delays, so a jump is only located to within
@@ -113,3 +113,50 @@ def test_too_few_measurable_windows_gives_default_everywhere(make_run):
     gps = np.where(gps_t < 597, 0.0, gps)
     res = track_gps_lag(vcu_t, vcu, gps_t, gps)
     assert [(s.quality, s.lag_s) for s in res.segments] == [("default", 3.0)]
+
+
+def segments_for(window_lags, **cfg):
+    """_segments over one hop per given lag (NaN = unmeasured), 4 GPS samples a second."""
+    c = LagTrackerConfig(**cfg)
+    starts = np.arange(len(window_lags)) * c.hop_s
+    gps_t = np.arange(0.0, starts[-1] + c.window_s, 0.25)
+    return _segments(starts, np.asarray(window_lags, dtype=float), gps_t, c)
+
+
+def test_noisy_constant_lag_is_one_segment():
+    """Window noise of a lag_step either way must not split a constant delay."""
+    segs = segments_for([3.00, 3.05, 3.00, 2.95, 3.00, 3.05])
+    assert [s.quality for s in segs] == ["ok"]
+    assert abs(segs[0].lag_s - 3.0) < 0.03, segs
+
+
+def test_merged_lag_is_sample_weighted_mean():
+    segs = segments_for([3.0, 3.1])
+    (seg,) = segs
+    # Each hop covers its own GPS samples; the merged lag sits between them.
+    assert 3.0 < seg.lag_s < 3.1
+    assert seg.n_samples == sum(s.n_samples for s in segments_for([3.0, 6.0]))
+
+
+def test_slow_drift_is_not_chained_into_one_segment():
+    """Each step is within tolerance of the previous hop, but not of the segment."""
+    segs = segments_for([3.0, 3.1, 3.2, 3.3, 3.4, 3.5])
+    assert len(segs) > 1, segs
+    assert all(
+        abs(a.lag_s - b.lag_s) > 0.05 for a, b in zip(segs, segs[1:], strict=False)
+    )
+
+
+def test_real_jump_still_splits():
+    segs = segments_for([1.0, 1.05, 1.0, 6.0, 5.95, 6.0])
+    assert [round(s.lag_s) for s in segs] == [1, 6]
+
+
+def test_zero_tolerance_merges_only_equal_lags():
+    segs = segments_for([3.0, 3.0, 3.05, 3.05], merge_tol_s=0.0)
+    assert np.allclose([s.lag_s for s in segs], [3.0, 3.05])
+
+
+def test_ok_and_fallback_hops_never_merge():
+    segs = segments_for([3.0, np.nan, 3.0])
+    assert [s.quality for s in segs] == ["ok", "fallback", "ok"]
