@@ -8,7 +8,6 @@ from orion_core.queries.orion_queries import (
     delete_run,
     insert_run,
     select_laps,
-    select_run,
     select_processed_run_ids,
     select_processed_runs,
     select_run,
