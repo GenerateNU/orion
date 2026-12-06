@@ -32,7 +32,7 @@ export default function LapStrip() {
   const { laps, lapsIsLoading, lapsError } = useLaps();
   const selected = useSelectedLaps();
   const active = useActiveLap();
-  const { selectLaps, selectDefaultLap, setActiveLap } = useDashboardActions();
+  const { selectLaps, selectDefaultLap } = useDashboardActions();
   const buttons = useRef(new Map<number, HTMLButtonElement>());
 
   // Opened with no lap picked (e.g. from the Runs calendar): pick the first.
@@ -41,9 +41,8 @@ export default function LapStrip() {
   useEffect(() => {
     if (noneSelected && firstLap !== undefined) {
       selectDefaultLap(firstLap);
-      setActiveLap(firstLap);
     }
-  }, [noneSelected, firstLap, selectDefaultLap, setActiveLap]);
+  }, [noneSelected, firstLap, selectDefaultLap]);
 
   // Keep the active lap in view as the arrows walk it along the strip.
   useEffect(() => {
@@ -92,19 +91,18 @@ export default function LapStrip() {
 
   const go = (step: ReturnType<typeof stepLaps>) => {
     if (!step) return;
-    selectLaps(step.laps);
-    setActiveLap(step.active);
+    selectLaps(step.laps, step.active);
   };
 
   const pick = (lapId: number, event: MouseEvent) => {
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
       selectLaps(
         selected.includes(lapId) ? selected.filter((id) => id !== lapId) : [...selected, lapId],
+        lapId,
       );
     } else {
-      selectLaps([lapId]);
+      selectLaps([lapId], lapId);
     }
-    setActiveLap(lapId);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

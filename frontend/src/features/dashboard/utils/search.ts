@@ -13,6 +13,9 @@ export type DashboardSearch = {
   p?: TimeWindow;
   // Selected lap ids, ascending.
   laps?: number[];
+  // The active lap (the one the lap strip's arrows move), only while 2+ laps are
+  // picked; otherwise, or if it isn't picked, it's the highest picked lap.
+  lap?: number;
   // Active graph tab id (state/graphViews.ts); wins over the saved active tab.
   view?: string;
 };
@@ -51,6 +54,12 @@ function parseLaps(value: unknown): number[] | undefined {
   return laps.length > 0 ? laps : undefined;
 }
 
+function parseLap(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  const [lap, ...rest] = toNumbers(value);
+  return lap !== undefined && rest.length === 0 && Number.isInteger(lap) ? lap : undefined;
+}
+
 // A malformed param is dropped rather than failing the route: a hand-edited URL
 // still opens the run.
 export function validateDashboardSearch(search: Record<string, unknown>): DashboardSearch {
@@ -58,6 +67,7 @@ export function validateDashboardSearch(search: Record<string, unknown>): Dashbo
     t: parseWindow(search.t),
     p: parsePercentWindow(search.p),
     laps: parseLaps(search.laps),
+    lap: parseLap(search.lap),
     view: typeof search.view === "string" && search.view ? search.view : undefined,
   };
 }
