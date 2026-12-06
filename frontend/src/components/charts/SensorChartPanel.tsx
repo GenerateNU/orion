@@ -1,34 +1,51 @@
 import { useId, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { Layers, MoreHorizontal, Plus } from "lucide-react";
+import Button from "@components/ui/Button";
 import EmptyState from "@components/ui/EmptyState";
 import LoadingState from "@components/ui/LoadingState";
 import Notice from "@components/ui/Notice";
 import IconButton from "@components/ui/IconButton";
 import Menu, { MenuItem, MenuSeparator } from "@components/ui/Menu";
+import Select from "@components/ui/Select";
 import { useSensors } from "@hooks/useSensors";
+import { useLapMode } from "@features/dashboard/data/useDashboardData";
 import { useGraphViews } from "@features/dashboard/state/graphViews";
 import { useGraphTabsSync } from "@features/dashboard/state/useGraphTabsSync";
 import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
 import {
   useDashboardActions,
   useGraphView,
+  usePercentWindow,
+  useSelectedLaps,
   useVisibleWindow,
 } from "@features/dashboard/state/useDashboard";
 import { cx } from "@utils/classNames";
 import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
+import PlotCard from "./PlotCard";
+import LapSensorChart from "./LapSensorChart";
 import SensorChart from "./SensorChart";
 
-// The right pane: tabs of graph cards (state/graphViews.ts), each a channel over
-// time. The active tab is ?view= when that names a tab, else the saved one.
+// The right pane: tabs of graphs (state/graphViews.ts), each a channel over time in
+// its own Figma "Plot Card". The active tab is ?view= when that names a tab, else the saved one.
 // Tabs work like a browser's: hover for ×, middle-click closes, double-click renames.
 // The tabs are shared by the team, loaded from and saved to the backend.
-export default function SensorChartsPanel({ height = 260 }: { height?: number }) {
+const LAYOUT_OPTIONS = [
+  { value: "1", label: "1 column" },
+  { value: "2", label: "2 columns" },
+];
+
+// 176px of chart makes Figma's 240px card (header, gap and padding included).
+export default function SensorChartsPanel({ height = 176 }: { height?: number }) {
   const { isLoading, loadError, saveError } = useGraphTabsSync();
   const views = useGraphViews();
   const view = useGraphView();
-  const { setGraphView, resetWindow } = useDashboardActions();
+  const { setGraphView, resetWindow, resetPercentWindow } = useDashboardActions();
   const visibleWindow = useVisibleWindow();
+  const percentWindow = usePercentWindow();
+  // Lap mode zooms in lap percent instead of time.
+  const lapMode = useLapMode();
+  const zoomed = lapMode ? percentWindow : visibleWindow;
   const { sensors, sensorsError } = useSensors();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -106,32 +123,41 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
               </button>
             </div>
           ))}
-          <button
-            type="button"
+          <IconButton
+            label="New tab"
             className={styles.newTab}
-            aria-label="New tab"
-            title="New tab"
             onClick={() => thenFollow(views.addTab)}
           >
-            +
-          </button>
+            <Plus />
+          </IconButton>
         </div>
 
         <div className={styles.tools}>
-          {visibleWindow && (
-            <button type="button" className={styles.textButton} onClick={() => resetWindow()}>
+          {zoomed && (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => (lapMode ? resetPercentWindow() : resetWindow())}
+            >
               Reset zoom
             </button>
           )}
-          <select
+          <Select
             className={styles.select}
             aria-label="Graph layout"
-            value={active.layout}
-            onChange={(e) => views.setLayout(active.id, Number(e.target.value) as GraphLayout)}
+            size="sm"
+            options={LAYOUT_OPTIONS}
+            value={String(active.layout)}
+            onValueChange={(value) => views.setLayout(active.id, Number(value) as GraphLayout)}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => thenFollow(views.groupBySensor)}
+            disabled={!tabs.some((tab) => tab.graphs.length > 0)}
           >
-            <option value={1}>1 column</option>
-            <option value={2}>2 columns</option>
-          </select>
+            <Layers aria-hidden="true" /> Group by sensor
+          </Button>
           <Menu
             trigger={
               <IconButton label="Tab options">
@@ -143,12 +169,6 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
             <MenuItem onSelect={() => setRenamingId(active.id)}>Rename tab</MenuItem>
             <MenuItem onSelect={() => thenFollow(() => views.duplicateTab(active.id))}>
               Duplicate tab
-            </MenuItem>
-            <MenuItem
-              onSelect={() => thenFollow(views.groupBySensor)}
-              disabled={!tabs.some((tab) => tab.graphs.length > 0)}
-            >
-              Group by sensor
             </MenuItem>
             <MenuSeparator />
             <MenuItem danger onSelect={() => closeTab(active.id)}>
@@ -203,14 +223,9 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
                 onCancel={() => setAdding(false)}
               />
             ) : (
-              <button
-                type="button"
-                className={styles.addButton}
-                onClick={() => setAdding(true)}
-                disabled={!sensors}
-              >
-                + Add graph
-              </button>
+              <Button variant="ghost" size="sm" onClick={() => setAdding(true)} disabled={!sensors}>
+                <Plus aria-hidden="true" /> Add graph to {active.name}
+              </Button>
             )}
             {sensorsError && (
               <p className={styles.hint}>Can't load the channel list. Is Penelope reachable?</p>
@@ -232,15 +247,16 @@ type GraphCardProps = {
   height: number;
 };
 
-// One channel over time. Click the title to change the channel; ⋯ for the rest.
+// One channel over time in a Plot Card. Click the title to change the channel; ⋯
+// for the rest.
 function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCardProps) {
   const [editing, setEditing] = useState(false);
   const actions = useGraphViews.getState();
 
   return (
-    <article className={styles.card}>
-      <header className={styles.cardHeader}>
-        {editing ? (
+    <PlotCard
+      title={
+        editing ? (
           <SensorPicker
             value={graph.channel}
             options={options}
@@ -260,9 +276,11 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
             onClick={() => setEditing(true)}
           >
             {graph.channel}
-            {unit && <span className={styles.unit}>{unit}</span>}
           </button>
-        )}
+        )
+      }
+      unit={editing ? undefined : unit}
+      actions={
         <Menu
           trigger={
             <IconButton label={`Options for ${graph.channel}`}>
@@ -284,13 +302,14 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
             Remove graph
           </MenuItem>
         </Menu>
-      </header>
+      }
+    >
       {missing ? (
         <EmptyState message={`Channel "${graph.channel}" isn't available. Pick another.`} />
       ) : (
-        <SensorChart name={graph.channel} unit={unit} height={height} />
+        <GraphChart name={graph.channel} unit={unit} height={height} />
       )}
-    </article>
+    </PlotCard>
   );
 }
 
@@ -342,5 +361,17 @@ function SensorPicker({
         ))}
       </datalist>
     </>
+  );
+}
+
+// The picked laps by lap percent in lap mode, else the run over time.
+function GraphChart({ name, unit, height }: { name: string; unit: string; height: number }) {
+  const lapMode = useLapMode();
+  const selectedLaps = useSelectedLaps();
+  if (lapMode === undefined) return <LoadingState message="Loading sensor data…" />;
+  return lapMode ? (
+    <LapSensorChart name={name} unit={unit} height={height} lapIds={selectedLaps} />
+  ) : (
+    <SensorChart name={name} unit={unit} height={height} />
   );
 }

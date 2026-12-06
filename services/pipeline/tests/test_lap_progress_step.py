@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import numpy as np
 import pandas as pd
@@ -113,7 +113,7 @@ def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
 def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     """Run the step without a database.
 
-    Returns (the frame written with `append`, or None if nothing was written;
+    Returns (the frame written to `lap_progress`, or None if nothing was written;
     the writer mock).
     """
     reader = MagicMock()
@@ -122,9 +122,13 @@ def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     LapProgressStep(reader=reader, writer=writer).run(
         RunContext(run_id="run-1", gps_time_offset_s=0)
     )
-    if not writer.append.called:
-        return None, writer
-    return writer.append.call_args.args[1], writer
+    return written_to(writer, "lap_progress"), writer
+
+
+def written_to(writer: MagicMock, table: str) -> pd.DataFrame | None:
+    """The frame the step appended to `table`, or None if it appended none."""
+    frames = [c.args[1] for c in writer.append.call_args_list if c.args[0] == table]
+    return frames[0] if frames else None
 
 
 VARIED_LAPS = [
@@ -235,10 +239,34 @@ def test_rerun_replaces_the_runs_rows():
     positions, laps, _ = drive(VARIED_LAPS[:4])
     _, writer = run_step(positions, laps)
 
-    names = [c[0] for c in writer.method_calls]
-    assert names == ["delete_for_run", "append"]
-    writer.delete_for_run.assert_called_once_with("lap_progress", "run-1")
-    assert writer.append.call_args.args[0] == "lap_progress"
+    assert writer.method_calls[:2] == [
+        call.delete_for_run("lap_progress", "run-1"),
+        call.delete_for_run("ideal_lap", "run-1"),
+    ]
+    tables = [c.args[0] for c in writer.append.call_args_list]
+    assert tables == ["lap_progress", "ideal_lap"]
+
+
+def test_writes_the_ideal_lap_it_measured_along():
+    positions, laps, _ = drive(VARIED_LAPS)
+    _, writer = run_step(positions, laps)
+    ideal = written_to(writer, "ideal_lap")
+
+    # One row a meter round the stadium, numbered from the start/finish line.
+    assert ideal is not None
+    assert len(ideal) == pytest.approx(PERIMETER_M, rel=0.02)
+    assert (ideal["run_id"] == "run-1").all()
+    assert (ideal["point"] == np.arange(len(ideal))).all()
+    # Rising from 0 to just under 100: after the last point the loop closes.
+    percent = ideal["lap_percent"].to_numpy()
+    assert percent[0] == 0.0
+    assert (np.diff(percent) > 0).all()
+    assert percent[-1] < 100.0
+    # On the track: every point within a few meters of the centerline.
+    x, y = to_local_xy(ideal["lattitude"], ideal["longitude"], (ORIGIN_LAT, ORIGIN_LON))
+    cx, cy = stadium(np.linspace(0, 1, 5000, endpoint=False))
+    gaps = np.hypot(x[:, None] - cx[None, :], y[:, None] - cy[None, :]).min(axis=1)
+    assert gaps.max() < 4.0
 
 
 def test_too_few_laps_writes_nothing():
@@ -246,9 +274,11 @@ def test_too_few_laps_writes_nothing():
     positions, laps, _ = drive(VARIED_LAPS[:2])
     progress, writer = run_step(positions, laps)
 
-    # An empty frame, which `append` skips: the run has no lap_progress rows.
+    # Empty frames, which `append` skips: the run has no lap_progress or ideal_lap rows.
     assert progress.empty
-    writer.delete_for_run.assert_called_once()
+    ideal = written_to(writer, "ideal_lap")
+    assert ideal is not None and ideal.empty
+    assert writer.delete_for_run.call_count == 2
 
 
 def test_empty_run_writes_nothing():
@@ -261,7 +291,7 @@ def test_empty_run_writes_nothing():
         RunContext(run_id="run-1", gps_time_offset_s=0)
     )
 
-    writer.delete_for_run.assert_called_once()
+    assert writer.delete_for_run.call_count == 2
     writer.append.assert_not_called()
 
 

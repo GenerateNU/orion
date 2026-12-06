@@ -7,8 +7,9 @@ import type { RunResponse } from "@schemas/run.schema";
 import { runDataKeys, runKeys } from "@api/queryKeys";
 import { useRun } from "@hooks/useRuns";
 import { useDashboardStoreApi } from "@features/dashboard/state/dashboardStore";
-import { lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
+import { activeLapOf, lapsFromMetrics, lapsToWindow } from "@features/dashboard/utils/laps";
 import type { DashboardSearch } from "@features/dashboard/utils/search";
+import { canonicalPercentWindow } from "@features/dashboard/utils/trackmap";
 import {
   clampWindow,
   runTimeline,
@@ -19,7 +20,7 @@ import {
 // The dashboard's state API. Panels read and change shared state only through
 // these hooks, so a field can move between the URL and the store without
 // touching any panel:
-//   URL search params  laps, committed window  (durable, shareable, back/forward)
+//   URL search params  laps, committed windows (durable, shareable, back/forward)
 //   dashboardStore     hover, draft window     (transient, up to once a frame)
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
@@ -37,10 +38,22 @@ export const useDashboardRun = () => {
 export const useSelectedLaps = (): readonly number[] =>
   dashboardRoute.useSearch({ select: (search) => search.laps ?? NO_LAPS });
 
+// The picked lap the lap strip's arrows move; null on the whole run.
+export const useActiveLap = (): number | null => {
+  const selected = useSelectedLaps();
+  const active = useStore(useDashboardStoreApi(), (state) => state.activeLap);
+  return activeLapOf(selected, active);
+};
+
 // The window set by commitWindow / selectLaps; null is the whole run. The data
 // hooks fetch it themselves (data/useDashboardData.ts, scope "detail").
 export const useCommittedWindow = (): TimeWindow | null =>
   dashboardRoute.useSearch({ select: (search) => search.t ?? null });
+
+// The lap percent window (0-100) while laps are picked (lap mode): what the track
+// map's slider sets and the lap charts zoom to. Null is the whole lap.
+export const usePercentWindow = (): TimeWindow | null =>
+  dashboardRoute.useSearch({ select: (search) => search.p ?? null });
 
 // The window to draw: the brush being dragged if any, else the committed one.
 // For drawing and zooming only: draw it from data already loaded. Nothing takes
@@ -125,17 +138,18 @@ export const useDashboardActions = () => {
     };
 
     // Lap changes add a history entry, so Back undoes them.
-    const setLaps = (update: (laps: readonly number[]) => readonly number[]) => {
+    // At least one lap always stays picked, so an empty list is ignored.
+    const setLaps = (lapIds: readonly number[], replace = false) => {
+      const laps = [...new Set(lapIds)].sort((a, b) => a - b);
+      if (laps.length === 0) return;
       store.getState().setDraftWindow(null);
       navigate({
-        search: (prev: DashboardSearch): DashboardSearch => {
-          const laps = [...new Set(update(prev.laps ?? NO_LAPS))].sort((a, b) => a - b);
-          return {
-            ...prev,
-            laps: laps.length > 0 ? laps : undefined,
-            t: windowForLaps(laps, prev.t),
-          };
-        },
+        search: (prev: DashboardSearch): DashboardSearch => ({
+          ...prev,
+          laps,
+          t: windowForLaps(laps, prev.t),
+        }),
+        replace,
         resetScroll: false,
       });
     };
@@ -154,18 +168,34 @@ export const useDashboardActions = () => {
       });
     };
 
+    // Percent window changes replace the history entry too, like setWindow.
+    const setPercentWindow = (window: TimeWindow | null) =>
+      navigate({
+        search: (prev: DashboardSearch): DashboardSearch => ({
+          ...prev,
+          // Centred on the picked lap and rounded to 0.1% (canonicalPercentWindow):
+          // it may run up to half a lap past 0% or 100%, through the start/finish line.
+          p: window ? canonicalPercentWindow(window) : undefined,
+        }),
+        replace: true,
+        resetScroll: false,
+      });
+
     return {
-      // Selecting laps also zooms to their span; an empty list shows the whole run.
-      selectLaps: (lapIds: readonly number[]) => setLaps(() => lapIds),
-      toggleLap: (lapId: number) =>
-        setLaps((laps) =>
-          laps.includes(lapId) ? laps.filter((id) => id !== lapId) : [...laps, lapId],
-        ),
+      // Selecting laps also zooms to their span. An empty list is ignored: at
+      // least one lap stays picked.
+      selectLaps: (lapIds: readonly number[]) => setLaps(lapIds),
+      // The lap picked when the dashboard opens with none in the URL. Replaces the
+      // history entry, so Back doesn't return to "no lap".
+      selectDefaultLap: (lapId: number) => setLaps([lapId], true),
       // While a brush is dragged: panels redraw from loaded data, nothing is fetched.
       previewWindow: (window: TimeWindow) => store.getState().setDraftWindow(window),
       // On release: clamped, written to the URL, and the detail data fetched.
       commitWindow: (window: TimeWindow) => setWindow(window),
       resetWindow: () => setWindow(null),
+      // Lap mode: the window is a stretch of the lap, in lap percent.
+      commitPercentWindow: (window: TimeWindow) => setPercentWindow(window),
+      resetPercentWindow: () => setPercentWindow(null),
       // Switching graph tabs replaces the history entry, like a window change.
       setGraphView: (view: string) =>
         navigate({
@@ -176,6 +206,7 @@ export const useDashboardActions = () => {
       setHoverTime: (time: RunTime | null) => store.getState().setHoverTime(time),
       setHoverLap: (lap: number | null) => store.getState().setHoverLap(lap),
       setShowGps: (show: boolean) => store.getState().setShowGps(show),
+      setActiveLap: (lap: number | null) => store.getState().setActiveLap(lap),
     };
   }, [runId, navigate, store, queryClient]);
 };

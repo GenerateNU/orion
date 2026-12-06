@@ -20,6 +20,24 @@
   color: var(--text-disabled);
 }
 
+/* size="sm": a size="sm" Button's height and padding (28px, minus the 1px border),
+   in Body/S. Two classes to beat the Field's own sizing. */
+.trigger.sm {
+  min-height: 28px;
+  padding: calc(var(--space-1) - 1px) calc(var(--space-2-5) - 1px);
+  font: var(--type-body-s);
+}
+
+.trigger.sm svg {
+  width: 16px;
+  height: 16px;
+}
+
+.smList .item {
+  padding: var(--space-1) var(--space-2);
+  font: var(--type-body-s);
+}
+
 .chevron {
   transition: transform 150ms;
 }

@@ -13,6 +13,7 @@ from orion_core.models.orion import (
     CleanedData,
     EstimatedCarState,
     GraphTab,
+    IdealLapPoint,
     Lap,
     LapProgress,
     PipelineRun,
@@ -84,6 +85,18 @@ def select_lap_percents(
             LapProgress.lap_percent.between(start_percent, end_percent),
         )
         .order_by(LapProgress.lap_id, LapProgress.time)
+    )
+
+
+def select_ideal_lap(run_id: str) -> Select[float, float, float]:
+    """One run's ideal lap: (lat, lon, lap_percent) of each point, in order round
+    the loop from the start/finish line."""
+    return (
+        select(
+            IdealLapPoint.lattitude, IdealLapPoint.longitude, IdealLapPoint.lap_percent
+        )
+        .where(IdealLapPoint.run_id == run_id)
+        .order_by(IdealLapPoint.point)
     )
 
 

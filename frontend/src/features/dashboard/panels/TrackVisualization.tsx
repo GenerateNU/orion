@@ -6,6 +6,14 @@ import styles from "./TrackMap.module.css";
 
 export type DragMode = "car" | "edge";
 
+// Lap mode: one picked lap, in its lap color (a CSS color).
+export type LapPath = {
+  lapId: number;
+  color: string;
+  whole: string;
+  parts: { d: string; color: string }[] | null;
+};
+
 type PointerHandler = (e: ReactPointerEvent<SVGSVGElement>) => void;
 
 export interface TrackVisualizationProps {
@@ -18,8 +26,15 @@ export interface TrackVisualizationProps {
   road: string;
   gaps: string;
   window: string;
-  // A line across the track where the run starts.
+  // A line across the track where the run starts (the start/finish line in lap mode).
   start: Tick;
+  // Lap mode: only the picked laps are drawn (`lapPaths`), each in its own color
+  // with its part of the window highlighted, instead of the run and a red window.
+  lapMode?: boolean;
+  lapPaths?: readonly LapPath[];
+  // Lap mode: the run's ideal lap drawn as the track under the laps (Figma "Track":
+  // runoff, asphalt, edges, centerline), and its stretch inside the window, if any.
+  idealTrack?: { path: string; window: string | null } | null;
   // Extra layers drawn over the road, under the window (e.g. GpsTraceLayer). Keep
   // it stable (memoised) so it doesn't defeat this component's memo.
   overlay?: ReactNode;
@@ -39,12 +54,70 @@ export interface TrackVisualizationProps {
   onLostPointerCapture: PointerHandler;
 }
 
-// How far the "START" label sits past the outer end of its tick, in SVG units.
-const LABEL_GAP = 3;
+// How far the "START" label sits past the outer end of the start line, in SVG units.
+const LABEL_GAP = 1.2;
+
+// "START" right beside the start line, continuing it past its outer end (away
+// from the track): anchored at its near end, so it reads outward from the line.
+function startLabel(tick: Tick) {
+  const { outer } = tick;
+  // The line's other end: the direction from it to `outer` points outward.
+  const [ix, iy] =
+    outer.x === tick.x1 && outer.y === tick.y1 ? [tick.x2, tick.y2] : [tick.x1, tick.y1];
+  const length = Math.hypot(outer.x - ix, outer.y - iy) || 1;
+  const dx = (outer.x - ix) / length;
+  const dy = (outer.y - iy) / length;
+  const across = Math.abs(dx) >= Math.abs(dy);
+  return {
+    x: outer.x + dx * LABEL_GAP,
+    y: outer.y + dy * LABEL_GAP,
+    // Mostly sideways: start or end at the line; mostly up/down: centred on it.
+    textAnchor: across ? (dx >= 0 ? "start" : "end") : "middle",
+    dominantBaseline: across ? "middle" : dy >= 0 ? "hanging" : "auto",
+  } as const;
+}
 
 // An arrow pointing along +x (rotated to the heading), centred on the car's
 // position, in SVG units.
 const CAR_ARROW = "M2.6 0 L-1.9 2.1 L-0.9 0 L-1.9 -2.1 Z";
+
+// The start line as a chequered flag strip (Figma "Track · S/F"): two rows of
+// squares across the track, alternating light and dark, centred on the line. In
+// SVG units, so it scales with the map like the road.
+const CHECKER_COLUMNS = 8;
+
+function checkerPaths(tick: Tick) {
+  // One square's side along the line, and the same turned 90° to step across it.
+  const ux = (tick.x2 - tick.x1) / CHECKER_COLUMNS;
+  const uy = (tick.y2 - tick.y1) / CHECKER_COLUMNS;
+  const nx = -uy;
+  const ny = ux;
+  const paths = { light: "", dark: "" };
+  for (const row of [-1, 0]) {
+    for (let col = 0; col < CHECKER_COLUMNS; col++) {
+      const x = tick.x1 + ux * col + nx * row;
+      const y = tick.y1 + uy * col + ny * row;
+      const square =
+        `M${x.toFixed(3)} ${y.toFixed(3)}` +
+        `l${ux.toFixed(3)} ${uy.toFixed(3)}` +
+        `l${nx.toFixed(3)} ${ny.toFixed(3)}` +
+        `l${(-ux).toFixed(3)} ${(-uy).toFixed(3)}z`;
+      if ((col + row) % 2 === 0) paths.light += square;
+      else paths.dark += square;
+    }
+  }
+  return paths;
+}
+
+function StartLine({ tick }: { tick: Tick }) {
+  const { light, dark } = checkerPaths(tick);
+  return (
+    <g className={styles.checker}>
+      <path className={styles.checkerDark} d={dark} />
+      <path className={styles.checkerLight} d={light} />
+    </g>
+  );
+}
 
 // A window edge: a bar across the track, like the ends of a range slider. Shaped
 // differently from the car so it's clear which one moves and which one resizes.
@@ -68,6 +141,9 @@ export const TrackVisualization = memo(function TrackVisualization({
   gaps,
   window,
   start,
+  lapMode = false,
+  lapPaths = [],
+  idealTrack = null,
   overlay,
   car,
   edges,
@@ -79,7 +155,7 @@ export const TrackVisualization = memo(function TrackVisualization({
   onPointerCancel,
   onLostPointerCapture,
 }: TrackVisualizationProps) {
-  const labelBelow = start.outer.y > viewSize.height / 2;
+  const label = startLabel(start);
   return (
     <svg
       ref={svgRef}
@@ -95,26 +171,48 @@ export const TrackVisualization = memo(function TrackVisualization({
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onLostPointerCapture}
     >
-      <path className={styles.roadCasing} d={road} />
-      <path className={styles.road} d={road} />
-      <path className={styles.gap} d={gaps} />
+      {lapMode && idealTrack && (
+        <g className={styles.ideal}>
+          <path className={styles.idealRunoff} d={idealTrack.path} />
+          {/* A wider stroke under the asphalt shows as its two edge lines. */}
+          <path className={styles.idealEdges} d={idealTrack.path} />
+          <path className={styles.idealAsphalt} d={idealTrack.path} />
+          <path className={styles.idealCenterline} d={idealTrack.path} />
+          {idealTrack.window && <path className={styles.idealWindow} d={idealTrack.window} />}
+        </g>
+      )}
 
-      {overlay}
+      {lapMode ? (
+        lapPaths.map(({ lapId, color, whole, parts }) => (
+          <g key={lapId} className={styles.lap} style={{ stroke: color }}>
+            <path className={cx(styles.lapLine, parts !== null && styles.lapFaded)} d={whole} />
+            {parts?.map((part, i) => (
+              <path key={i} className={styles.lapPart} style={{ stroke: part.color }} d={part.d} />
+            ))}
+          </g>
+        ))
+      ) : (
+        <>
+          <path className={styles.roadCasing} d={road} />
+          <path className={styles.road} d={road} />
+          <path className={styles.gap} d={gaps} />
+        </>
+      )}
 
       <g className={styles.start}>
-        <line x1={start.x1} y1={start.y1} x2={start.x2} y2={start.y2} />
-        <text
-          x={start.outer.x}
-          y={labelBelow ? start.outer.y + LABEL_GAP : start.outer.y - LABEL_GAP}
-        >
-          START
-        </text>
+        <StartLine tick={start} />
+        <text {...label}>START</text>
       </g>
 
-      <g className={cx(styles.window, pending && styles.pending)}>
-        <path className={styles.windowGlow} d={window} />
-        <path className={styles.windowLine} d={window} />
-      </g>
+      {!lapMode && (
+        <g className={cx(styles.window, pending && styles.pending)}>
+          <path className={styles.windowGlow} d={window} />
+          <path className={styles.windowLine} d={window} />
+        </g>
+      )}
+
+      {/* Over the laps and the window, so the readings show on top of them. */}
+      {overlay}
 
       <EdgeHandle tick={edges[0]} role="start" />
       <EdgeHandle tick={edges[1]} role="end" />
