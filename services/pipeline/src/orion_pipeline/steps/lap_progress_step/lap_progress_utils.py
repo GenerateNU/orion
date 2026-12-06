@@ -36,12 +36,19 @@ JUMP_MARGIN_M = 10.0
 
 @dataclass(frozen=True)
 class IdealLap:
-    """Closed loop of evenly spaced points; `s[i]` is meters from the line, wrapping at `length_m`."""
+    """A closed path around the track, with evenly spaced points from the line.
+
+    `s[i]` is how far along the path point i is, from 0 at the start/finish line.
+    After its last point the path returns to the first, closing the loop at
+    `length_m`, except for a run with fewer than 3 laps: its ideal lap is the lap as
+    driven, ending at `length_m` (see `build_ideal_lap`), and `closed` is False.
+    """
 
     x: FloatArray
     y: FloatArray
     s: FloatArray
     length_m: float
+    closed: bool = True
 
 
 def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
@@ -52,12 +59,33 @@ def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
     return lap_ids[np.clip(index, 0, len(lap_ids) - 1)]
 
 
-def build_ideal_lap(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> IdealLap | None:
-    """The most typical middle lap, smoothed; None with fewer than 3 laps."""
+def build_ideal_lap(
+    x: FloatArray, y: FloatArray, lap_ids: IntArray, time_s: FloatArray
+) -> IdealLap | None:
+    """The lap every point is measured along: the most typical of the run's middle
+    laps, lightly smoothed.
+
+    A run with fewer than 3 laps has no middle lap, so the lap that drove furthest is
+    used instead, as driven: not closed into a loop or smoothed, so that lap reads
+    0-100%. Steps faster than `MAX_SPEED_MPS` are GPS jumps, so they don't count.
+    None if that lap is under a few meters.
+
+    `time_s` is each point's time in seconds since the run's first position.
+    """
     laps = middle_laps(x, y, lap_ids)
-    if not laps:
-        return None
-    return smooth_loop(laps[find_medoid(laps)])
+    if laps:
+        return smooth_loop(laps[find_medoid(laps)])
+
+    def driven_m(i: int) -> float:
+        m = lap_ids == i
+        step = np.hypot(np.diff(x[m]), np.diff(y[m]))
+        return float(step[step <= MAX_SPEED_MPS * np.diff(time_s[m])].sum())
+
+    furthest = lap_ids == max(np.unique(lap_ids), key=driven_m)
+    ideal = resample(x[furthest], y[furthest], closed=False)
+    # `loop_directions` needs 3+ points: with fewer, a point's next and previous
+    # neighbors are the same point, so its direction is 0/0 (NaN).
+    return ideal if len(ideal.x) >= 3 else None
 
 
 def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> list[IdealLap]:
@@ -70,14 +98,21 @@ def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> list[IdealLa
     return [lap for lap in laps if lap.length_m <= longest_m]
 
 
-def resample(x: FloatArray, y: FloatArray, spacing_m: float = SPACING_M) -> IdealLap:
-    """The closed loop through `x, y`, redrawn with a point every `spacing_m` meters."""
-    xc, yc = np.append(x, x[0]), np.append(y, y[0])
+def resample(
+    x: FloatArray, y: FloatArray, spacing_m: float = SPACING_M, closed: bool = True
+) -> IdealLap:
+    """The loop through `x, y` (closed back to the first point), redrawn with a
+    point every `spacing_m` meters, starting at the first point.
+
+    With `closed=False` it's the path as driven instead, and `length_m` is the
+    distance driven.
+    """
+    xc, yc = (np.append(x, x[0]), np.append(y, y[0])) if closed else (x, y)
     along = distance_driven(xc, yc)
     length_m = float(along[-1])
     grid = np.arange(0.0, length_m, spacing_m)
     return IdealLap(
-        np.interp(grid, along, xc), np.interp(grid, along, yc), grid, length_m
+        np.interp(grid, along, xc), np.interp(grid, along, yc), grid, length_m, closed
     )
 
 
@@ -136,11 +171,13 @@ def loop_directions(path: IdealLap) -> tuple[FloatArray, FloatArray]:
 
 
 def lap_percents(
-    s: FloatArray, times: pd.Series, lap_ids: IntArray, length_m: float
+    s: FloatArray, time_s: FloatArray, lap_ids: IntArray, length_m: float
 ) -> FloatArray:
-    """Meters along the ideal lap -> 0-100% of each lap, never going backward."""
+    """Meters along the ideal lap -> 0-100% of each lap, never going backward.
+
+    `time_s` is each point's time in seconds since the run's first position.
+    """
     # A match further ahead than the car could have driven is ignored.
-    time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
     progress = np.empty(len(s))
     progress_m = progress_time = 0.0
     for i in range(len(s)):

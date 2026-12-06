@@ -269,16 +269,92 @@ def test_writes_the_ideal_lap_it_measured_along():
     assert gaps.max() < 4.0
 
 
-def test_too_few_laps_writes_nothing():
-    # With two laps, both are first or last laps, so no lap can be the ideal lap.
-    positions, laps, _ = drive(VARIED_LAPS[:2])
+# ---- Runs with fewer than 3 laps -------------------------------------------
+
+
+def lap_percent(progress: pd.DataFrame, lap_id: int) -> np.ndarray:
+    return progress.loc[progress["lap_id"] == lap_id, "lap_percent"].to_numpy(float)
+
+
+def assert_every_lap_rises(progress: pd.DataFrame, positions: pd.DataFrame):
+    assert len(progress) == len(positions)
+    assert progress["lap_percent"].notna().all()
+    for lap_id in progress["lap_id"].unique():
+        assert (np.diff(lap_percent(progress, lap_id)) >= 0).all()
+
+
+def one_lap(positions: pd.DataFrame) -> pd.DataFrame:
+    """The laps frame for a run that's all one lap."""
+    times = positions["time"]
+    return pd.DataFrame(
+        {"lap_id": [1], "start_time": [times.iloc[0]], "end_time": [times.iloc[-1]]}
+    )
+
+
+def assert_reads_0_to_100(progress: pd.DataFrame, lap_id: int):
+    lap = lap_percent(progress, lap_id)
+    assert lap[0] < 1
+    assert lap[-1] > 99
+    assert np.diff(lap).max() < 1.0
+
+
+def test_with_two_laps_the_lap_that_drove_furthest_reads_0_to_100():
+    # Lap 2 stops halfway round, so lap 1 drove furthest and is the ideal lap.
+    positions, laps, _ = drive(VARIED_LAPS[:2], end_u=0.5)
     progress, writer = run_step(positions, laps)
 
-    # Empty frames, which `append` skips: the run has no lap_progress or ideal_lap rows.
-    assert progress.empty
+    assert_every_lap_rises(progress, positions)
+    assert_reads_0_to_100(progress, 1)
+    # The ideal lap is open, which the dashboard can't draw, so `ideal_lap` gets an
+    # empty frame (which `append` skips), but the run's old rows are still deleted.
     ideal = written_to(writer, "ideal_lap")
     assert ideal is not None and ideal.empty
     assert writer.delete_for_run.call_count == 2
+
+
+def test_with_two_laps_a_lap_from_the_pits_reads_0_to_100():
+    # Lap 1 drives 100 m out of the pits, joins the track at the line and goes
+    # round once, so it drove furthest and is the ideal lap. Lap 2 stops 30% round
+    # and is only measured against it.
+    track, laps, _ = drive(VARIED_LAPS[:2], end_u=0.3)
+    f = np.linspace(0, 1, 100, endpoint=False)
+    pit = track_frame(-100 * (1 - f), -30 * (1 - f))
+    positions = pd.concat([pit, track], ignore_index=True)
+    positions["time"] = START + pd.to_timedelta(
+        np.arange(len(positions)) * DT_S, unit="s"
+    )
+    laps[["start_time", "end_time"]] += pd.Timedelta(seconds=len(pit) * DT_S)
+    laps.loc[0, "start_time"] = START
+    progress, _ = run_step(positions, laps)
+
+    assert_every_lap_rises(progress, positions)
+    assert_reads_0_to_100(progress, 1)
+
+
+def test_one_lap_reads_0_to_100():
+    positions, laps, _ = drive(VARIED_LAPS[:1])
+    progress, _ = run_step(positions, laps)
+
+    assert_every_lap_rises(progress, positions)
+    assert_reads_0_to_100(progress, 1)
+
+
+def test_a_straight_drive_reads_0_to_100():
+    # No loop at all: the ideal lap is the drive itself, not closed with a
+    # straight line back.
+    positions = track_frame(np.arange(0.0, 500.0, 2.0), np.zeros(250))
+    progress, _ = run_step(positions, one_lap(positions))
+
+    assert_every_lap_rises(progress, positions)
+    assert_reads_0_to_100(progress, 1)
+
+
+def test_a_parked_car_reads_zero():
+    positions = track_frame(np.zeros(100), np.zeros(100))
+    progress, _ = run_step(positions, one_lap(positions))
+
+    assert len(progress) == len(positions)
+    assert (progress["lap_percent"] == 0).all()
 
 
 def test_empty_run_writes_nothing():
