@@ -23,14 +23,9 @@ class BaseClient:
         key: tuple[str, ...],
         after: tuple[Any, ...] | None,
     ) -> pd.DataFrame:
-        """Read the next `self.page_size` rows of `stmt` after the cursor `after`.
-
-        Keyset pagination: the rows are ordered by `key` and filtered to
-        `key > after`, so every page costs the same no matter how deep into the
-        run it is (OFFSET would rescan all earlier rows). `key` names columns
-        selected by `stmt`, and together they must be unique, or rows that tie
-        at a page boundary get skipped.
-        """
+        """Read the next page of `stmt`'s rows after the cursor `after`."""
+        # Keyset paging (key > after) keeps every page cheap, unlike OFFSET.
+        # `key` must be unique, or rows tied at a page boundary are skipped.
         cols = [stmt.selected_columns[name] for name in key]
         if after is not None:
             stmt = stmt.where(tuple_(*cols) > tuple_(*after))
@@ -41,11 +36,7 @@ class BaseClient:
     def iter_pages(
         self, stmt: Select[*tuple[Any, ...]], key: tuple[str, ...]
     ) -> Iterator[pd.DataFrame]:
-        """Yield `stmt`'s rows one page at a time, paged by `key`.
-
-        Each page is read on its own short connection, and the next one isn't
-        read until the caller is done with the current one.
-        """
+        """Yield `stmt`'s rows one page at a time, each on its own connection."""
         after: tuple[Any, ...] | None = None
         while True:
             page = self.read_page(stmt, key, after)

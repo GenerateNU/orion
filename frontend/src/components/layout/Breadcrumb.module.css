@@ -4,14 +4,19 @@
   align-items: center;
   margin: 0;
   padding: 0;
-  font-size: 13px;
+  font: var(--type-body-m);
   list-style: none;
 }
 
 .item + .item::before {
   content: "/";
   margin: 0 var(--space-2);
-  color: var(--text-muted);
+  color: var(--text-disabled);
+}
+
+.current {
+  font: var(--type-body-m-medium);
+  color: var(--text-primary);
 }
 
 .mono {
@@ -19,8 +24,8 @@
   overflow-wrap: anywhere;
 }
 
+/* Figma: ancestors in Body/M, muted; the current page in Body/M Medium. */
 .link {
-  font-weight: 500;
   color: var(--text-muted);
   text-decoration: none;
 }

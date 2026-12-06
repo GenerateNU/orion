@@ -4,7 +4,9 @@ from datetime import datetime
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from orion_core.queries.orion_queries import select_estimated_positions_between
+from orion_core.queries.orion_queries import (
+    select_estimated_positions_between,
+)
 
 
 class StateRepository:
