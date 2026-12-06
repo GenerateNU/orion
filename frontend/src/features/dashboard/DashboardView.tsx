@@ -10,6 +10,7 @@ import RunTitle from "@components/runs/RunTitle";
 import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
+import { useRunPipeline } from "@hooks/useRunPipeline";
 import { cx } from "@utils/classNames";
 import { runName } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
@@ -42,6 +43,9 @@ function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
   // Undefined while loading: the track map shows its own loading state until then.
   const hasPositions = useRunHasPositions() !== false;
+  // A queued or running job; when it finishes the run is refetched, so a run the
+  // pipeline is (re)cleaning opens by itself once its sensor data is back.
+  const { isBusy: isProcessing } = useRunPipeline(runId);
   const [trackExpanded, setTrackExpanded] = useState(false);
   const trackPanelRef = useRef<HTMLElement>(null);
 
@@ -91,12 +95,17 @@ function RunDashboard() {
     );
   }
 
-  // The clean step sets a run's bounds only when it cleaned some readings.
+  // The clean step sets a run's bounds only when it cleaned some readings, and
+  // clears them while it re-cleans the run.
   if (!run.start_time) {
     return (
       <>
         {breadcrumb}
-        <EmptyState message="This run has no sensor data to show. See its status on Runs." />
+        {isProcessing ? (
+          <LoadingState message="This run is being processed. Its dashboard opens when the pipeline finishes." />
+        ) : (
+          <EmptyState message="This run has no sensor data to show. See its status on Runs." />
+        )}
       </>
     );
   }

@@ -62,7 +62,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
         <RunTitle
           key={row.runId}
           run={row}
-          canRename={row.canOpen}
+          canRename={row.inOrion}
           as="h3"
           id="selected-run-heading"
           className={styles.title}
