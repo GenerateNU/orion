@@ -1,4 +1,6 @@
-from sqlalchemy import create_engine, select
+from typing import cast
+
+from sqlalchemy import Table, create_engine, select
 from sqlalchemy.orm import Session
 
 from orion_core.models import PipelineRun, PipelineStatus, Run
@@ -7,8 +9,8 @@ from orion_pipeline.jobs.job_queue import ORPHANED_JOB_ERROR, JobQueue
 
 def test_fail_orphaned_fails_only_running_jobs():
     engine = create_engine("sqlite://")
-    Run.__table__.create(engine)
-    PipelineRun.__table__.create(engine)
+    cast(Table, Run.__table__).create(engine)
+    cast(Table, PipelineRun.__table__).create(engine)
     with Session(engine) as session, session.begin():
         session.add(Run(run_id="run-1"))
         session.add_all(

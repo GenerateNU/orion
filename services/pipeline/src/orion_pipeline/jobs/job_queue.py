@@ -1,6 +1,7 @@
 from collections.abc import Sequence
+from typing import Any, cast
 
-from sqlalchemy import Engine, update
+from sqlalchemy import CursorResult, Engine, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -70,10 +71,15 @@ class JobQueue:
         Only safe while one worker serves the queue.
         """
         with Session(self.engine) as session, session.begin():
-            result = session.execute(
-                update(PipelineRun)
-                .where(PipelineRun.status == PipelineStatus.RUNNING)
-                .values(status=PipelineStatus.FAILED, error=ORPHANED_JOB_ERROR)
+            # An UPDATE gives a CursorResult, which counts its rows; execute's
+            # signature only promises a Result.
+            result = cast(
+                CursorResult[Any],
+                session.execute(
+                    update(PipelineRun)
+                    .where(PipelineRun.status == PipelineStatus.RUNNING)
+                    .values(status=PipelineStatus.FAILED, error=ORPHANED_JOB_ERROR)
+                ),
             )
         return result.rowcount
 

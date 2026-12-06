@@ -96,8 +96,8 @@ class NoLaps:
 
 def get_state(start=START, end=END, **repository):
     service = StateService.__new__(StateService)
-    service.repository = FakeStateRepository(**repository)
-    service.runs = NoLaps()
+    service.repository = FakeStateRepository(**repository)  # type: ignore[assignment]
+    service.runs = NoLaps()  # type: ignore[assignment]
     return asyncio.run(service.get_state_data("run-1", start, end))
 
 
@@ -168,6 +168,7 @@ def test_gps_no_fix_seconds(gaps, no_fix_s):
 
 def test_gps_gaps_are_queried_in_naive_utc():
     service = StateService.__new__(StateService)
-    service.repository = FakeStateRepository()
+    repository = FakeStateRepository()
+    service.repository = repository  # type: ignore[assignment]
     asyncio.run(service.gps_no_fix_s("run-1", START, END))
-    assert service.repository.gap_args == (NAIVE_START, NAIVE_END)
+    assert repository.gap_args == (NAIVE_START, NAIVE_END)

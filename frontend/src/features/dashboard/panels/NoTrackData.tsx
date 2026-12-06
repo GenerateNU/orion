@@ -18,7 +18,7 @@ const REASONS: Record<MissingReason, string> = {
 };
 
 // The track map's place when the run has no positions: a quiet placeholder and a
-// line at the bottom saying why. 
+// line at the bottom saying why.
 export function NoTrackData({ reason }: { reason: MissingReason | null }) {
   return (
     <div className={styles.container}>

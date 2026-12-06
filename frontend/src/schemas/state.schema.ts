@@ -27,9 +27,9 @@ export const StateDataResponseSchema = z.object({
   // How far around the run's ideal lap each position is (0-100), same length as
   // `time`; null off track, or when the pipeline hasn't computed lap percents.
   lap_percent: z.array(z.number().nullable()).default([]),
-  // Why `positions` is empty; null when it isn't. 
+  // Why `positions` is empty; null when it isn't.
   missing_reason: MissingReasonSchema.nullish().transform((reason) => reason ?? null),
-  // Seconds between start and end with no GPS coordinate for over 2 s. 
+  // Seconds between start and end with no GPS coordinate for over 2 s.
   gps_no_fix_s: z.number().default(0),
 });
 
