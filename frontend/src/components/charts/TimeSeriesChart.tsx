@@ -342,7 +342,9 @@ export const TimeSeriesChart = ({
               chart.posToVal(e.offsetX, "x"),
             );
       const { onPreviewWindow: preview, onZoomWindow: settle } = callbacksRef.current;
-      preview?.(next ?? full);
+      // No preview handler (lap mode): redraw here, so the next wheel step builds on this one.
+      if (preview) preview(next ?? full);
+      else applyWindow(chart, next ?? full);
       clearTimeout(commitTimer);
       commitTimer = setTimeout(() => settle?.(next), 300);
     };
