@@ -11,12 +11,11 @@ from orion_pipeline.steps.state_estimation.state import (
     A,
     V,
 )
-from orion_pipeline.steps.state_estimation.state_model_config import PhysicsModelConfig
 
 
 @pytest.fixture
 def model() -> CTRAModel:
-    return CTRAModel(PhysicsModelConfig("ctra", {}))
+    return CTRAModel()
 
 
 def make_state(px=0.0, py=0.0, v=0.0, theta=0.0, omega=0.0, a=0.0) -> np.ndarray:
@@ -105,3 +104,13 @@ def test_no_jump_at_straight_threshold(model):
     )
 
     np.testing.assert_allclose(turning[[PX, PY]], straight[[PX, PY]], atol=1e-4)
+
+
+def test_process_noise_lets_position_drift_directly(model):
+    # sigma_pos defaults to 4 m/sqrt(s): position variance grows 16 m^2 per second,
+    # on its own, so a GPS correction doesn't have to come through speed
+    q = model.process_noise(0.5)
+
+    np.testing.assert_allclose(q[[PX, PY], [PX, PY]], [8.0, 8.0])
+    assert q[PX, PY] == 0
+    assert np.all(q[[PX, PY]][:, [V, THETA, OMEGA, A]] == 0)

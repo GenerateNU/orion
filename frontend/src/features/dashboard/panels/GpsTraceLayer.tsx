@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSensorTrace } from "@features/dashboard/data/useDashboardData";
 import { useShowGpsSubscription } from "@features/dashboard/state/useDashboard";
+import type { TimeWindow } from "@features/dashboard/utils/time";
 import { readingsDots, type Track } from "@features/dashboard/utils/trackmap";
 import styles from "./TrackMap.module.css";
 
@@ -25,7 +26,17 @@ const visibility = (show: boolean) => (show ? "visible" : "hidden");
  * starts the request: the readings come from Penelope (needs the VPN), so a run
  * where GPS is never shown never asks for them.
  */
-export const GpsTraceLayer = memo(function GpsTraceLayer({ track }: { track: Track }) {
+type GpsTraceLayerProps = {
+  track: Track;
+  // Lap mode: only the readings inside these RunTime windows (the picked laps),
+  // so the dots match the laps drawn. Null shows the whole run. Keep it stable.
+  windows?: readonly TimeWindow[] | null;
+};
+
+export const GpsTraceLayer = memo(function GpsTraceLayer({
+  track,
+  windows = null,
+}: GpsTraceLayerProps) {
   const groupRef = useRef<SVGGElement>(null);
   const [requested, setRequested] = useState(false);
 
@@ -43,16 +54,24 @@ export const GpsTraceLayer = memo(function GpsTraceLayer({ track }: { track: Tra
   // Read at render so a render never undoes the subscription's last write.
   return (
     <g ref={groupRef} className={styles.gps} visibility={visibility(isShown())}>
-      {requested && <GpsTrace track={track} />}
+      {requested && <GpsTrace track={track} windows={windows} />}
     </g>
   );
 });
 
-function GpsTrace({ track }: { track: Track }) {
+function GpsTrace({ track, windows }: Required<GpsTraceLayerProps>) {
   const { trace, traceIsLoading, traceError } = useSensorTrace(GPS_SENSORS, "overview");
   const series = trace?.series[GPS_SENSOR];
 
-  const d = useMemo(() => (series ? readingsDots(track, series.values) : ""), [track, series]);
+  const d = useMemo(() => {
+    if (!trace || !series) return "";
+    if (!windows) return readingsDots(track, series.values);
+    const inWindows = series.values.filter((_, i) => {
+      const t = series.time[i] - trace.startMs;
+      return windows.some(([from, to]) => t >= from && t <= to);
+    });
+    return readingsDots(track, inWindows);
+  }, [track, trace, series, windows]);
 
   const status = traceError
     ? "GPS unavailable"

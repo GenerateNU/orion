@@ -1,5 +1,6 @@
 import { TimeSeriesChart, type TimeSeriesChartProps } from "@components/charts/TimeSeriesChart";
 import {
+  useCarCursorSubscribe,
   useDashboardActions,
   useVisibleWindow,
   useZoomLimit,
@@ -11,6 +12,7 @@ export default function DashboardTimeSeriesChart(props: DashboardTimeSeriesChart
   const visibleWindow = useVisibleWindow();
   const zoomLimit = useZoomLimit();
   const { previewWindow, zoomTo, commitWindow, resetWindow, setHoverTime } = useDashboardActions();
+  const subscribeCarCursor = useCarCursorSubscribe();
 
   return (
     <TimeSeriesChart
@@ -22,6 +24,7 @@ export default function DashboardTimeSeriesChart(props: DashboardTimeSeriesChart
       onCommitWindow={commitWindow}
       onResetWindow={resetWindow}
       onHoverTime={setHoverTime}
+      subscribeMarker={subscribeCarCursor}
     />
   );
 }

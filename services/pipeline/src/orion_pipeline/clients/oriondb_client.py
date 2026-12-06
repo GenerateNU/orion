@@ -31,11 +31,7 @@ class OrionDBClient(BaseClient):
         logger.info("run %s bounds: %s -> %s", run_id, start_time, end_time)
 
     def delete_for_run(self, table: str, run_id: str) -> None:
-        """Delete all of `run_id`'s rows in `table`.
-
-        Called once before a step writes its first page, so that re-runs
-        replace the run's rows instead of duplicating them.
-        """
+        """Delete all of `run_id`'s rows in `table`."""
         target = Base.metadata.tables[table]
         with self.engine.begin() as conn:
             deleted = conn.execute(delete(target).where(target.c.run_id == run_id))

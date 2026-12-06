@@ -16,8 +16,8 @@ import App from "./App";
 
 // Routes, in code (few enough not to need file-based routing):
 //   /                        → redirect to /runs
-//   /runs                    → RunsView, calendar selection in ?month=&day=&run=
-//   /runs/$runId/dashboard   → DashboardView, selection in ?t=&laps= (utils/search.ts)
+//   /runs                    → RunsView, calendar selection in ?month=&day=&run=&closed=
+//   /runs/$runId/dashboard   → DashboardView, selection in ?t=&p=&laps=&lap=&view= (utils/search.ts)
 //   /components              → ComponentsView, dev builds only (components/ui gallery)
 
 const rootRoute = createRootRoute({ component: App });

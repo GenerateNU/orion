@@ -3,8 +3,17 @@ import {
   useCommittedWindow,
   useDashboardActions,
   useDashboardRun,
+  usePercentWindow,
 } from "@features/dashboard/state/useDashboard";
-import { distanceAt, timeAtDistance, type Track } from "@features/dashboard/utils/trackmap";
+import type { Lap } from "@features/dashboard/utils/laps";
+import {
+  canonicalPercentWindow,
+  distanceAt,
+  lapPercentAt,
+  lapPercentSpan,
+  timeAtDistance,
+  type Track,
+} from "@features/dashboard/utils/trackmap";
 import {
   clampWindow,
   sameWindow,
@@ -48,8 +57,50 @@ const defaultSelection = (track: Track): TrackSelection => {
   return { center: timeAtDistance(track, halfM, "end"), halfM };
 };
 
+// Lap mode: the slider moves along one lap (`lap`), and its window is a stretch
+// of the lap in lap percent (?p=) rather than a time window (?t=).
+export type LapScope = {
+  lap: Lap;
+  // Each position's lap percent (RunPositions.lapPercent).
+  lapPercent: readonly (number | null)[];
+};
+
+// The lap as [start, end] metres along the run.
+const lapBounds = (track: Track, lap: Lap) =>
+  [distanceAt(track, lap.window[0]), distanceAt(track, lap.window[1])] as const;
+
+// The selection kept inside the lap: no longer than the lap, car far enough from
+// either end of it that the window fits.
+const withinLap = (track: Track, lap: Lap, s: TrackSelection): TrackSelection => {
+  const [startM, endM] = lapBounds(track, lap);
+  const halfM = Math.max(Math.min(s.halfM, (endM - startM) / 2), 0);
+  const at = distanceAt(track, s.center);
+  const clamped = Math.min(Math.max(at, startM + halfM), endM - halfM);
+  return clamped === at
+    ? { ...s, halfM }
+    : { center: timeAtDistance(track, clamped, "end"), halfM };
+};
+
+// The whole lap, car in the middle: shown while no percent window is set.
+const wholeLap = (track: Track, lap: Lap): TrackSelection => {
+  const [startM, endM] = lapBounds(track, lap);
+  return {
+    center: timeAtDistance(track, (startM + endM) / 2, "end"),
+    halfM: (endM - startM) / 2,
+  };
+};
+
+// What setPercentWindow stores, so a committed window compares equal to it.
+export const roundPercentWindow = canonicalPercentWindow;
+
+export const samePercentWindow = (a: TimeWindow | null, b: TimeWindow | null) =>
+  a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05);
+
 // A selection the user moved on the map, and the URL windows it belongs to.
 type Moved = {
+  // "run" (time window), or "lap:<id>" (percent window of that lap): a move only
+  // counts on the lap it was made on.
+  scope: string;
   selection: TrackSelection;
   // The committed window when the move started.
   base: TimeWindow | null;
@@ -70,24 +121,37 @@ type Moved = {
  * URL's when it changes for another reason (lap selection, a reset, Back, a
  * pasted link).
  */
-export function useTrackSelection(track: Track | null) {
+export function useTrackSelection(track: Track | null, lapScope: LapScope | null = null) {
   const { timeline } = useDashboardRun();
-  const committed = useCommittedWindow();
-  const { commitWindow } = useDashboardActions();
+  const timeWindow = useCommittedWindow();
+  const percentWindow = usePercentWindow();
+  const { commitWindow, commitPercentWindow } = useDashboardActions();
+
+  // Everything below works the same in both modes, on the mode's own window.
+  const lap = lapScope?.lap ?? null;
+  const lapPercent = lapScope?.lapPercent;
+  const scope = lap ? `lap:${lap.id}` : "run";
+  const committed = lap ? percentWindow : timeWindow;
+  const same = lap ? samePercentWindow : sameWindow;
 
   const [moved, setMoved] = useState<Moved | null>(null);
 
-  const fromUrl = useMemo(
-    () => (track ? (committed ? selectionFor(track, committed) : defaultSelection(track)) : null),
-    [track, committed],
-  );
+  const fromUrl = useMemo(() => {
+    if (!track) return null;
+    if (lap && lapPercent) {
+      // The percent window where this lap is inside it; the whole lap without one
+      // (or if the lap never reaches it, e.g. a partial first lap).
+      const span = committed ? lapPercentSpan(track, lap, committed, lapPercent) : null;
+      return span ? withinLap(track, lap, selectionFor(track, span)) : wholeLap(track, lap);
+    }
+    return committed ? selectionFor(track, committed) : defaultSelection(track);
+  }, [track, lap, lapPercent, committed]);
   // Before a commit, the move belongs to the window it started from; after, to
   // the one it wrote (and not the old one, so Back to it shows that window).
   const ownsUrl =
     moved !== null &&
-    (moved.sent !== undefined
-      ? sameWindow(moved.sent, committed)
-      : sameWindow(moved.base, committed));
+    moved.scope === scope &&
+    (moved.sent !== undefined ? same(moved.sent, committed) : same(moved.base, committed));
   const selection = track && ownsUrl ? moved.selection : fromUrl;
 
   // Mirrors `selection` for pointer handlers, which run between renders.
@@ -98,22 +162,36 @@ export function useTrackSelection(track: Track | null) {
 
   const update = useCallback(
     (next: TrackSelection) => {
-      selectionRef.current = next;
-      setMoved({ selection: next, base: committed });
+      // Lap mode: the slider can't leave the lap.
+      const kept = track && lap ? withinLap(track, lap, next) : next;
+      selectionRef.current = kept;
+      setMoved({ scope, selection: kept, base: committed });
     },
-    [committed],
+    [track, lap, scope, committed],
   );
 
   const commit = useCallback(() => {
     const current = selectionRef.current;
     if (!current || !track) return;
     const range = selectionWindow(track, current);
+
+    if (lap && lapPercent) {
+      // The lap percent at each end of the window.
+      const a = lapPercentAt(track, lap, range[0], lapPercent);
+      const b = lapPercentAt(track, lap, range[1], lapPercent);
+      if (a === null || b === null || a === b) return;
+      const target = roundPercentWindow([Math.min(a, b), Math.max(a, b)]);
+      setMoved({ scope, selection: current, base: committed, sent: target });
+      if (!same(target, committed)) commitPercentWindow(target);
+      return;
+    }
+
     // commitWindow clamps the same way; remember the result to recognise it above.
     const target = timeline ? clampWindow(range, timeline.durationMs) : range;
-    setMoved({ selection: current, base: committed, sent: target });
+    setMoved({ scope, selection: current, base: committed, sent: target });
     // Unchanged (a click on the car without moving it): don't write the same URL.
-    if (!sameWindow(target, committed)) commitWindow(range);
-  }, [track, timeline, committed, commitWindow]);
+    if (!same(target, committed)) commitWindow(range);
+  }, [track, lap, lapPercent, scope, timeline, committed, same, commitWindow, commitPercentWindow]);
 
   return {
     // Null only while there's no track.
@@ -122,7 +200,8 @@ export function useTrackSelection(track: Track | null) {
     // Moves the selection on the map only. Other panels see it once committed.
     update,
     commit,
-    // False until a window is in the URL: the default ±100 m is only a suggestion.
+    // False until a window is in the URL: the default (±100 m, or the whole lap in
+    // lap mode) is only a suggestion.
     applied: committed !== null,
   };
 }
