@@ -59,14 +59,7 @@ function storePanelWidth(width: number | null) {
 export default function RunsView() {
   const search = useSearch({ from: "/runs" });
   const navigate = useNavigate({ from: "/runs" });
-  const {
-    runRows,
-    runRowsIsLoading,
-    runRowsError,
-    penelopeRunsError,
-    runsError,
-    pipelineRunsError,
-  } = useRunRows();
+  const { runRows, runRowsIsLoading, runRowsError, pipelineRunsError } = useRunRows();
   const { triggerPipeline, triggerPipelineError } = usePipelineMutations();
 
   const runsByDay = useMemo(() => groupRunsByDay(runRows), [runRows]);
@@ -161,14 +154,6 @@ export default function RunsView() {
     [triggerPipeline],
   );
 
-  const placeholder = runRowsIsLoading ? (
-    <LoadingState message="Loading runs…" />
-  ) : runRowsError ? (
-    <ErrorState error={runRowsError} />
-  ) : runRows.length === 0 ? (
-    <EmptyState message="No runs yet. Sync runs from Penelope (POST /runs/sync) to list them here." />
-  ) : undefined;
-
   return (
     <>
       <h1 className="sr-only">Runs</h1>
@@ -177,16 +162,6 @@ export default function RunsView() {
         actions={<RunSearch rows={runRows} onSelect={handleSearchSelect} />}
       />
 
-      {!runRowsError && penelopeRunsError && (
-        <Notice tone="warning" title="Penelope is unavailable">
-          Only processed runs are shown. {describeError(penelopeRunsError)}
-        </Notice>
-      )}
-      {!runRowsError && runsError && (
-        <Notice tone="warning" title="Processed runs couldn't be loaded">
-          Dashboards can't be opened. {describeError(runsError)}
-        </Notice>
-      )}
       {pipelineRunsError && (
         <Notice tone="warning" title="Pipeline jobs couldn't be loaded">
           Statuses may be out of date. {describeError(pipelineRunsError)}
@@ -219,19 +194,17 @@ export default function RunsView() {
               : ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
           }
         >
-          {placeholder ?? (
-            <MonthCalendar
-              month={month}
-              runsByDay={runsByDay}
-              selectedDay={selectedDay}
-              today={today}
-              onSelectDay={handleSelectDay}
-              onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
-              onMonthSelect={(next) => setSearch({ ...search, month: next })}
-              // Back to today: its month, with its day selected (and the panel open).
-              onToday={() => setSearch({ month: monthOfDay(today), day: today })}
-            />
-          )}
+          <MonthCalendar
+            month={month}
+            runsByDay={runsByDay}
+            selectedDay={selectedDay}
+            today={today}
+            onSelectDay={handleSelectDay}
+            onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
+            onMonthSelect={(next) => setSearch({ ...search, month: next })}
+            // Back to today: its month, with its day selected (and the panel open).
+            onToday={() => setSearch({ month: monthOfDay(today), day: today })}
+          />
           {selectedDay && (
             <ResizeHandle
               className={styles.resizeHandle}
