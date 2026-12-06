@@ -31,8 +31,7 @@
   bottom: 0;
   width: 24px;
   height: 8px;
-  background: repeating-conic-gradient(var(--text-primary) 0 25%, transparent 0 50%) 0 0 / 8px
-    8px;
+  background: repeating-conic-gradient(var(--text-primary) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
 }
 
 /* How far along the lane the car is. Registered so it can transition, and so the
