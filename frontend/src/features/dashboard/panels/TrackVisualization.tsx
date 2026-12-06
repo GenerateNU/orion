@@ -262,6 +262,7 @@ export const TrackVisualization = memo(function TrackVisualization({
 
       {/* Under the real car, so the car stays on top and grabbable. */}
       <g ref={ghostRef} className={styles.ghost} visibility="hidden">
+        <circle className={styles.ghostHalo} r={5.7} />
         <RaceCar />
       </g>
 

@@ -272,8 +272,14 @@
 /* The car at the charts' hover point: faded as a whole (not part by part, so
    the parts don't show through each other) and never in the way of a drag. */
 .ghost {
-  opacity: 0.4;
+  opacity: 0.75;
   pointer-events: none;
+}
+
+/* A white disc behind the ghost, so it stands out on the red band and the laps. */
+.ghostHalo {
+  fill: var(--bg-surface);
+  opacity: 0.9;
 }
 
 /* The start line: a chequered strip (TrackVisualization StartLine), squares in

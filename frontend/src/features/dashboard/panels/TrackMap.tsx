@@ -334,7 +334,13 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
     const ghost = ghostRef.current;
     if (!ghost) return;
     ghost.setAttribute("visibility", at ? "visible" : "hidden");
-    if (at) ghost.setAttribute("transform", `translate(${at.x} ${at.y}) rotate(${at.heading})`);
+    // Scaled like the real car, so it stays the car's size when the map is zoomed.
+    if (at) {
+      ghost.setAttribute(
+        "transform",
+        `translate(${at.x} ${at.y}) rotate(${at.heading}) scale(${markerScale})`,
+      );
+    }
   };
   // Time charts: the run time, hidden where there's no fix (outside the run, in a dropout).
   useHoverTimeSubscription((t) => {
