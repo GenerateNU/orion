@@ -62,7 +62,7 @@ export function monthGrid(month: MonthKey): CalendarDay[][] {
   );
 }
 
-export const runDate = (row: RunRow): Date | null => {
+export const runDate = (row: Pick<RunRow, "time">): Date | null => {
   if (!row.time) return null;
   const ms = parseBackendTime(row.time);
   return Number.isNaN(ms) ? null : new Date(ms);
@@ -108,6 +108,12 @@ const dayHeadingFormat = new Intl.DateTimeFormat(undefined, {
   month: "long",
   day: "numeric",
 });
+const dayShortFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
 const dayLabelFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
 // en-US so the month is always three letters ("Sep", not en-GB's "Sept"); the
 // calendar's weekday labels are English too.
@@ -128,6 +134,9 @@ export const formatRunDateTime = (row: RunRow) => {
 // "Saturday, August 15"
 export const formatDayHeading = (day: DayKey) => dayHeadingFormat.format(parseDayKey(day));
 
+// "Sat, Aug 15, 2026": a nearest day with runs, in the day panel.
+export const formatDayShort = (day: DayKey) => dayShortFormat.format(parseDayKey(day));
+
 // "Saturday, August 15, 2026": a day cell's accessible name.
 export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey(day));
 
@@ -135,5 +144,14 @@ export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey
 export const formatMonthHeading = (month: MonthKey) =>
   monthHeadingFormat.format(parseMonthKey(month));
 
-// A run's short name, "Run 3adaad41": the start of its Penelope run.id.
-export const runName = (row: RunRow) => `Run ${row.runId.slice(0, 8)}`;
+export type RunNameFields = Pick<RunRow, "runId" | "name" | "time">;
+
+// What an unnamed run is called: its start time, "Aug 15, 2026, 09:48", or
+// "Run 3adaad41" (the start of its Penelope run.id) if it has no usable time.
+export const defaultRunName = (row: Omit<RunNameFields, "name">) => {
+  const date = runDate(row);
+  return date ? dateTimeFormat.format(date) : `Run ${row.runId.slice(0, 8)}`;
+};
+
+// The user's name for the run, else its default name.
+export const runName = (row: RunNameFields) => row.name ?? defaultRunName(row);

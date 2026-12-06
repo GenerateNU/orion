@@ -1,17 +1,17 @@
 import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
+import { Maximize2 } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
 import TopBar from "@components/layout/TopBar";
-import type { RunResponse } from "@schemas/run.schema";
-import { Maximize2 } from "lucide-react";
+import RunTitle from "@components/runs/RunTitle";
 import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { formatDate } from "@utils/format";
+import { runName } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import { useRunHasPositions } from "@features/dashboard/data/useDashboardData";
@@ -23,15 +23,6 @@ import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
-
-// The top bar's run label, Figma's "Aug 15, 2026 · 3adaad41": the date, then the
-// start of the run id. Just "Run 3adaad41" until the run loads.
-function runCrumb(runId: string, run: RunResponse | undefined): string {
-  const name = runId.slice(0, 8);
-  if (!run) return `Run ${name}`;
-  const time = run.run_time ?? run.start_time;
-  return time ? `${formatDate(time)} · ${name}` : name;
-}
 
 // Route component for /runs/$runId/dashboard. Keyed by run id so another run
 // starts with a fresh interaction store.
@@ -54,15 +45,24 @@ function RunDashboard() {
   const [trackExpanded, setTrackExpanded] = useState(false);
   const trackPanelRef = useRef<HTMLElement>(null);
 
+  // The run's name, or its start time while unnamed ("Run 3adaad41" until it loads).
+  const nameFields = {
+    runId,
+    name: run?.name ?? null,
+    time: run ? (run.run_time ?? run.start_time) : null,
+  };
+
   // Figma "Top Bar" (Context=Run): the page's only header. The h1 is for screen
-  // readers; the breadcrumb shows the same label.
+  // readers; the breadcrumb shows the same label, renamable once the run has loaded.
   const breadcrumb = (
     <>
-      <h1 className="sr-only">{runCrumb(runId, run)}</h1>
+      <h1 className="sr-only">{runName(nameFields)}</h1>
       <TopBar className={styles.topBar} actions={<ShareButton />}>
         <Breadcrumb>
           <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
-          <BreadcrumbCurrent>{runCrumb(runId, run)}</BreadcrumbCurrent>
+          <BreadcrumbCurrent>
+            <RunTitle run={nameFields} canRename={run !== undefined} />
+          </BreadcrumbCurrent>
         </Breadcrumb>
       </TopBar>
     </>

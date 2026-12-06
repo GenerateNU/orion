@@ -104,9 +104,22 @@ export const useRunLapSummary = <TData = RunLapSummaryResponse>(
   };
 };
 
-// Hook for run mutations. Runs are created by the pipeline, so only delete exists.
+// Hook for run mutations. Runs are created by the pipeline, so only rename and delete exist.
 export const useRunMutations = () => {
   const queryClient = useQueryClient();
+
+  // Renames a run; `name: null` clears it. Rejects with a 409 ApiError if another run
+  // already has that name (ignoring case).
+  const renameMutation = useMutation({
+    mutationFn: async ({ runId, name }: { runId: string; name: string | null }) => {
+      const { data } = await axios.patch(apiUrls.run(runId), { name });
+      return RunResponseSchema.parse(data);
+    },
+    onSuccess: (run) => {
+      queryClient.setQueryData(runKeys.detail(run.run_id), run);
+      queryClient.invalidateQueries({ queryKey: runKeys.lists() });
+    },
+  });
 
   const deleteMutation = useMutation({
     mutationFn: async (runId: string) => {
@@ -121,6 +134,8 @@ export const useRunMutations = () => {
   });
 
   return {
+    renameRun: renameMutation.mutateAsync,
+    isRenamingRun: renameMutation.isPending,
     deleteRun: deleteMutation.mutateAsync,
     isDeletingRun: deleteMutation.isPending,
     deleteRunError: deleteMutation.error,

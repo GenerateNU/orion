@@ -1,0 +1,112 @@
+.loader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* Body/M */
+.text {
+  margin: 0;
+  font: var(--type-body-m);
+  color: var(--text-muted);
+}
+
+.detail {
+  font: var(--type-data-code);
+}
+
+/* The car (84px wide) rides on the tiles; the flag sits under its finish. Clipped
+   sideways so the car vanishes past the flag without scrolling the panel. */
+.track {
+  position: relative;
+  height: 40px;
+  overflow-x: clip;
+}
+
+/* A 6×2 checkered flag. */
+.flag {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  height: 8px;
+  background: repeating-conic-gradient(var(--text-primary) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+}
+
+/* How far along the lane the car is. Registered so it can transition, and so the
+   car and the lit tiles below move together. */
+@property --pos {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+/* The car's left edge travels the lane, so at 100% its nose reaches the flag.
+   From the start (@starting-style) it creeps toward 90% over two minutes, slowing
+   as it goes, and waits there. */
+.lane {
+  --pos: 90%;
+  position: absolute;
+  inset: 0 84px 0 0;
+  transition: --pos 120s cubic-bezier(0.2, 0.6, 0.35, 1);
+}
+
+@starting-style {
+  .lane {
+    --pos: 0%;
+  }
+}
+
+/* The job is done: from wherever it got to, the car accelerates hard past the flag
+   and off the edge (200% of the lane clears the track even when it's narrow); the
+   lit tiles fill in behind it. */
+.finished {
+  --pos: 200%;
+  transition: --pos 0.7s cubic-bezier(0.6, 0, 1, 0.4);
+}
+
+.tiles {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.tiles span {
+  flex: 1;
+  height: 8px;
+  background: var(--border-subtle);
+  border-radius: var(--radius-xs);
+}
+
+/* The same tiles in red, revealed up to the car. */
+.lit {
+  clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+}
+
+.lit span {
+  background: var(--accent-red);
+}
+
+.car {
+  position: absolute;
+  bottom: 9px;
+  left: var(--pos);
+  width: 84px;
+  height: 27px;
+}
+
+/* No motion: the car waits at the start, then appears at the flag when done. */
+@media (prefers-reduced-motion: reduce) {
+  .lane {
+    --pos: 0%;
+    transition: none;
+  }
+
+  .finished {
+    --pos: 100%;
+  }
+}

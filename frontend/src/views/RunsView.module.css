@@ -5,10 +5,10 @@
   padding-bottom: var(--space-4);
 }
 
-/* Figma "Body": the calendar, a ResizeHandle, then the day panel once a day is
-   picked. The panel defaults to a third of the width (at least 420px, enough for a
-   run row); dragging sets --panel-width, capped so the calendar keeps 480px.
-   Calendar and panel stack when there isn't room for both. */
+/* Figma "Body": the calendar, a ResizeHandle, then the day panel (always open).
+   The panel defaults to a third of the width (at least 420px, enough for a run
+   row); dragging sets --panel-width, capped so the calendar keeps 480px. Calendar
+   and panel stack when there isn't room for both. */
 .body {
   /* Exactly the rest of .main's height, so the page never scrolls: the calendar
      shrinks to fit and the panel scrolls inside itself. */
@@ -16,13 +16,14 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  /* Stacked: calendar and panel split the height. */
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-4);
 }
 
-/* Stacked: calendar and panel split the height. */
-.body[data-panel-open="true"] {
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+/* The panel's RunSearch spans its width (RunSearch is 280px on its own). */
+.body .search {
+  width: 100%;
 }
 
 /* Stacked: no handle. */
@@ -31,7 +32,7 @@
 }
 
 @media (min-width: 1200px) {
-  .body[data-panel-open="true"] {
+  .body {
     grid-template-rows: minmax(0, 1fr);
     /* The handle is the gutter between them. */
     column-gap: 0;

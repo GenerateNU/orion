@@ -8,6 +8,13 @@
   list-style: none;
 }
 
+/* A row, so a crumb with its own layout (e.g. RunTitle) stays beside its separator. */
+.item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .item + .item::before {
   content: "/";
   margin: 0 var(--space-2);

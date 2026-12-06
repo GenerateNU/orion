@@ -13,15 +13,8 @@
   border-radius: var(--radius-lg);
 }
 
-.header {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
 .text {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -55,4 +48,58 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
+}
+
+/* A day without runs: the nearest earlier and later days that have some. */
+.nearest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nearestHeading {
+  margin: 0;
+  font: var(--type-label-m);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.nearestList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nearestDay {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  text-align: left;
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.nearestDay:hover {
+  background: var(--bg-raised);
+}
+
+/* Heading/H4 */
+.nearestDate {
+  flex: 1;
+  font: var(--type-heading-h4);
+  color: var(--text-primary);
+}
+
+/* Body/S */
+.nearestCount {
+  font: var(--type-body-s);
 }

@@ -12,8 +12,10 @@ from orion_core.queries.orion_queries import (
     select_processed_runs,
     select_run,
     select_run_has_pipeline_runs,
+    select_run_named,
     select_runs,
     update_run,
+    update_run_name,
 )
 
 
@@ -38,6 +40,15 @@ class RunRepository:
 
     async def get_run(self, run_id: str) -> Run | None:
         return (await self.db.scalars(select_run(run_id))).one_or_none()
+
+    async def name_taken(self, name: str, exclude_run_id: str) -> bool:
+        """True if a run other than `exclude_run_id` is already called `name`
+        (ignoring case)."""
+        return await self.db.scalar(select_run_named(name, exclude_run_id)) is not None
+
+    async def rename_run(self, run_id: str, name: str | None) -> Run | None:
+        """None if the run doesn't exist. A clashing name raises IntegrityError."""
+        return await self.db.scalar(update_run_name(run_id, name))
 
     async def list_laps(self, run_id: str) -> Sequence[Lap]:
         return (await self.db.scalars(select_laps(run_id))).all()

@@ -11,6 +11,8 @@ export type RunStatus = "loaded" | "processing" | "queued" | "not-processed" | "
 // One row of the Runs table: a Penelope run joined with its OrionDB run and latest job.
 export type RunRow = {
   runId: string;
+  // User-chosen name from OrionDB; null if unnamed or not in OrionDB.
+  name: string | null;
   time: string | null;
   durationS: number | null;
   status: RunStatus;
@@ -79,6 +81,7 @@ export function buildRunRows({
 
     return {
       runId,
+      name: run?.name ?? null,
       time: penelopeRun?.time ?? run?.run_time ?? run?.start_time ?? null,
       durationS: run?.duration_s ?? null,
       status,

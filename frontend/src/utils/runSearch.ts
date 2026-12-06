@@ -26,7 +26,8 @@ function dateWords(date: Date): string[] {
 }
 
 // Higher is better; 0 means the token doesn't match this run at all.
-function scoreToken(token: string, runId: string, words: string[]): number {
+function scoreToken(token: string, runId: string, nameWords: string[], words: string[]): number {
+  if (nameWords.some((word) => word.startsWith(token))) return 5;
   if (runId.startsWith(token)) return 4;
   if (runId.includes(token)) return 3;
   if (words.some((word) => word === token)) return 2;
@@ -34,8 +35,8 @@ function scoreToken(token: string, runId: string, words: string[]): number {
   return 0;
 }
 
-// Top matches for a query by run name (id) and/or date: every word of the query
-// must match the id or the date, e.g. "3adaad", "aug 15", "aug 15 3ad", "2026-08-15".
+// Top matches for a query by run name, id and/or date: every word of the query
+// must match a word of the name, the id or the date, e.g. "endurance", "3adaad", "aug 15", "aug 15 3ad", "2026-08-15".
 // Best match first, newest first on ties. Runs without a date aren't on the
 // calendar, so they aren't offered.
 export function searchRuns(rows: readonly RunRow[], query: string, limit = 8): RunRow[] {
@@ -46,11 +47,12 @@ export function searchRuns(rows: readonly RunRow[], query: string, limit = 8): R
   for (const row of rows) {
     const date = runDate(row);
     if (!date) continue;
-    const runId = row.runId.toLowerCase();
     const words = dateWords(date);
+    const runId = row.runId.toLowerCase();
+    const nameWords = row.name?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
     let score = 0;
     for (const token of tokens) {
-      const tokenScore = scoreToken(token, runId, words);
+      const tokenScore = scoreToken(token, runId, nameWords, words);
       if (tokenScore === 0) {
         score = 0;
         break;

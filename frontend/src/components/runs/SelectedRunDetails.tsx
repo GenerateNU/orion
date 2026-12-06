@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
+import PipelineLoader from "@components/runs/PipelineLoader";
 import RunActions from "@components/runs/RunActions";
+import RunTitle from "@components/runs/RunTitle";
 import Button, { ButtonLink } from "@components/ui/Button";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
@@ -8,6 +11,10 @@ import { formatDuration, formatLapTime } from "@utils/format";
 import type { RunRow } from "@utils/runRows";
 import styles from "./SelectedRunDetails.module.css";
 
+// How long the loader stays after the job succeeds: the car's 0.7s zoom off past
+// the flag (PipelineLoader.module.css), then a beat with every tile lit.
+const FINISH_MS = 1000;
+
 type SelectedRunDetailsProps = {
   row: RunRow;
   // A pipeline request for this run is in flight.
@@ -15,10 +22,27 @@ type SelectedRunDetailsProps = {
   onQueue: (runId: string) => void;
 };
 
-// Figma "Selected run": the run's name (with Re-run once it's loaded), its headline
-// numbers, why its pipeline failed if it did, then its main action: Open dashboard when loaded, otherwise RunActions'
-// Queue/Retry pipeline, progress bar or queue position.
+// Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
+// once it's loaded), its headline numbers, why its pipeline failed if it did, then its main action: Open dashboard when
+// it has data, otherwise RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
+// PipelineLoader shows below; a re-run keeps its stats and Open dashboard.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
+  const isRunning = row.status === "processing" || row.status === "queued";
+
+  // When this run's job succeeds, the loader stays a moment for the car to zoom off.
+  // Not when another run is picked, or when the job failed.
+  const [previous, setPrevious] = useState({ runId: row.runId, isRunning });
+  const [finishing, setFinishing] = useState(false);
+  if (previous.runId !== row.runId || previous.isRunning !== isRunning) {
+    setPrevious({ runId: row.runId, isRunning });
+    setFinishing(previous.runId === row.runId && previous.isRunning && row.status === "loaded");
+  }
+  useEffect(() => {
+    if (!finishing) return;
+    const timer = setTimeout(() => setFinishing(false), FINISH_MS);
+    return () => clearTimeout(timer);
+  }, [finishing]);
+
   // Only runs in OrionDB have laps; others would 404.
   const { lapSummary, lapSummaryIsLoading, lapSummaryError } = useRunLapSummary(row.runId, {
     enabled: row.canOpen,
@@ -34,9 +58,15 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
-        <h3 id="selected-run-heading" className={styles.heading} title={row.runId}>
-          {runName(row)}
-        </h3>
+        {/* Names live on the OrionDB run, which exists once a job has been queued. */}
+        <RunTitle
+          key={row.runId}
+          run={row}
+          canRename={row.canOpen}
+          as="h3"
+          id="selected-run-heading"
+          className={styles.title}
+        />
         {row.status === "loaded" && (
           <Button
             variant="secondary"
@@ -70,8 +100,8 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           {row.failureReason}
         </p>
       )}
-      <div className={styles.action}>
-        {row.status === "loaded" ? (
+      {row.status === "loaded" || (isRunning && row.canOpen) ? (
+        <div className={styles.action}>
           <ButtonLink
             to="/runs/$runId/dashboard"
             params={{ runId: row.runId }}
@@ -80,10 +110,21 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           >
             Open dashboard <ArrowRight aria-hidden="true" />
           </ButtonLink>
-        ) : (
-          <RunActions row={row} isPending={isPending} onQueue={onQueue} />
-        )}
-      </div>
+        </div>
+      ) : (
+        !isRunning && (
+          <div className={styles.action}>
+            <RunActions row={row} isPending={isPending} onQueue={onQueue} />
+          </div>
+        )
+      )}
+      {(isRunning || finishing) && (
+        <PipelineLoader
+          label={`${row.status === "queued" ? "Queued" : "Processing"}: ${runName(row)}`}
+          detail={row.queuePosition !== null ? `· #${row.queuePosition} in queue` : undefined}
+          finished={finishing}
+        />
+      )}
     </section>
   );
 }
