@@ -10,8 +10,6 @@ export type RunsSearch = {
   day?: DayKey;
   // Selected run id within that day.
   run?: string;
-  // The user closed the day panel (it's open by default).
-  closed?: boolean;
 };
 
 // A malformed param is dropped rather than failing the route.
@@ -21,6 +19,5 @@ export function validateRunsSearch(search: Record<string, unknown>): RunsSearch 
     month: isMonthKey(search.month) ? search.month : undefined,
     day,
     run: day && typeof search.run === "string" && search.run ? search.run : undefined,
-    closed: search.closed === true ? true : undefined,
   };
 }
