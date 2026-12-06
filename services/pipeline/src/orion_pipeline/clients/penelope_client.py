@@ -2,7 +2,7 @@ from collections.abc import Collection, Iterator
 
 import pandas as pd
 
-from orion_core.queries.penelope_queries import select_readings
+from orion_core.queries.penelope_queries import select_penelope_runs, select_readings
 from orion_pipeline.clients.base_client import BaseClient
 
 

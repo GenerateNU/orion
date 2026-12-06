@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 
 from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
-from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 from orion_pipeline.steps.state_estimation.state_model_config import UKFConfig
+from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 
 T0 = pd.Timestamp("2026-01-01")
 LAT0, LON0 = 42.34, -71.09
