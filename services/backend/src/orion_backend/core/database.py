@@ -33,7 +33,10 @@ def create_engines(settings: Settings) -> dict[str, AsyncEngine]:
 def create_sessionmakers(
     engines: dict[str, AsyncEngine],
 ) -> dict[str, async_sessionmaker[AsyncSession]]:
-    return {name: async_sessionmaker(engine, expire_on_commit=False) for name, engine in engines.items()}
+    return {
+        name: async_sessionmaker(engine, expire_on_commit=False)
+        for name, engine in engines.items()
+    }
 
 
 async def get_orion_db(request: Request) -> AsyncIterator[AsyncSession]:
@@ -54,7 +57,9 @@ async def get_penelope_db(request: Request) -> AsyncIterator[AsyncSession]:
     """503 if `PENELOPE_DATABASE_URL` is unset, since no engine was created."""
     sessionmaker = request.app.state.sessionmakers.get("penelope")
     if sessionmaker is None:
-        raise ServiceUnavailableError("Penelope is not configured (PENELOPE_DATABASE_URL unset)")
+        raise ServiceUnavailableError(
+            "Penelope is not configured (PENELOPE_DATABASE_URL unset)"
+        )
     async with sessionmaker() as session:
         yield session
 

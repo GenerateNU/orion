@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from orion_backend.core.database import get_orion_db, get_penelope_db
 from orion_backend.main import app
+from orion_backend.repositories.cleaned_data_repository import CleanedDataRepository
 from orion_backend.repositories.lap_progress_repository import LapProgressRepository
 from orion_backend.repositories.sensor_repository import SensorRepository
 from orion_backend.services import sensor_service
@@ -51,29 +52,43 @@ def test_nearest_values_keeps_the_order_of_times():
 
 @pytest.fixture
 def fake_dbs(monkeypatch):
-    """Penelope returns one GPS and one SoC reading at START. OrionDB has three
-    positions for lap 1 only, at T0, T0 + OFFSET (the GPS reading's corrected time)
-    and T0 + 1 minute. Returns the calls made to each database."""
+    """The run isn't cleaned, so GPS comes from Penelope shifted by the fallback lag.
+
+    Penelope returns a SoC reading at START and a GPS reading stamped at
+    START + 2 * OFFSET, whose corrected time (stamped - lag) is START + OFFSET.
+    OrionDB has positions for lap 1 only, at T0 (5 %), T0 + OFFSET (25 %, the GPS
+    reading's corrected time), T0 + 2 * OFFSET (15 %, its uncorrected time) and
+    T0 + 1 minute (30 %). Adding the lag instead would land nearest the 15 % one.
+    Returns the calls made to each database."""
     settings = SimpleNamespace(gps_time_offset_s=OFFSET.total_seconds())
     monkeypatch.setattr(sensor_service, "get_settings", lambda: settings)
     calls: dict[str, list[tuple[object, ...]]] = {"orion": [], "penelope": []}
 
+    async def run_is_cleaned(self, run_id):
+        return False
+
     async def list_readings(self, *args):
         calls["penelope"].append(args)
         rows = [
-            {"raw_tag": GPS, "time": START, "values": [1.0, 2.0]},
+            {"raw_tag": GPS, "time": START + 2 * OFFSET, "values": [1.0, 2.0]},
             {"raw_tag": OTHER, "time": START, "values": [80.0]},
         ]
         return [SimpleNamespace(_mapping=row) for row in rows]
 
     async def list_lap_percents(self, *args):
         calls["orion"].append(args)
-        rows = [(T0, 5.0), (T0 + OFFSET, 25.0), (T0 + timedelta(minutes=1), 30.0)]
+        rows = [
+            (T0, 5.0),
+            (T0 + OFFSET, 25.0),
+            (T0 + 2 * OFFSET, 15.0),
+            (T0 + timedelta(minutes=1), 30.0),
+        ]
         return [
             SimpleNamespace(lap_id=1, time=time, lap_percent=percent)
             for time, percent in rows
         ]
 
+    monkeypatch.setattr(CleanedDataRepository, "run_is_cleaned", run_is_cleaned)
     monkeypatch.setattr(SensorRepository, "list_readings", list_readings)
     monkeypatch.setattr(LapProgressRepository, "list_lap_percents", list_lap_percents)
     return calls
@@ -89,7 +104,8 @@ def test_service_matches_readings_to_positions_on_corrected_times(fake_dbs):
     # The window is the lap's first and last position, timezone-aware for Penelope.
     assert (response.lap_id, response.start, response.end) == (1, START, END)
     assert fake_dbs["penelope"][0][2:4] == (START, END)
-    # The GPS reading is shifted to START + OFFSET, so it matches that position.
+    # The GPS reading is shifted back by the lag to START + OFFSET, so it matches
+    # that position, not the one at its stamped time.
     assert response.series[GPS].lap_percent == [25.0]
     assert response.series[OTHER].lap_percent == [5.0]
 

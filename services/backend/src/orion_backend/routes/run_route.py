@@ -31,7 +31,9 @@ def get_run_service(
 async def list_runs(
     processed: Annotated[
         bool,
-        Query(description="Only runs with a pipeline job that succeeded with no error."),
+        Query(
+            description="Only runs with a pipeline job that succeeded with no error."
+        ),
     ] = False,
     service: RunService = Depends(get_run_service),
 ) -> list[RunResponse]:

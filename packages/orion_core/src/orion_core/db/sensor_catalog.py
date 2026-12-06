@@ -160,7 +160,7 @@ SENSOR_CATALOG: list[CatalogEntry] = [
         "raw_tag": "TPU/GPS/PPS",
         "sensor": "gps_pps",
         "unit": "NTP precison",
-        "gps_lagged": True,
+        # Not lagged: PPS is a hardware pulse stamped on arrival, unlike the fix data.
     },
     {
         "raw_tag": "VCU/CarState/functional_state",
@@ -281,3 +281,8 @@ def lagged_raw_tags() -> frozenset[str]:
 
 def lagged_sensors() -> frozenset[str]:
     return frozenset(e["sensor"] for e in SENSOR_CATALOG if e.get("gps_lagged"))
+
+
+def lagged_sensor_by_raw_tag() -> dict[str, str]:
+    """Raw tag -> generic sensor, for the GPS-lagged entries only."""
+    return {e["raw_tag"]: e["sensor"] for e in SENSOR_CATALOG if e.get("gps_lagged")}
