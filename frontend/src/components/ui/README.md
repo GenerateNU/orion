@@ -78,7 +78,14 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   the full run id in an ⓘ tooltip, short run name, duration, StatusBadge. The whole row is a button.
 - `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
   Re-run (loaded runs), Duration / Laps / Best lap StatTiles (`useRunLapSummary`), then Open
-  dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded.
+  dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded. While the pipeline
+  is queued or running, a PipelineLoader below; a re-run keeps its stats and Open dashboard.
+- `components/runs/PipelineLoader` (–): `label` (the progress bar's accessible name), `detail`
+  (e.g. "· #2 in queue"), `finished`. "Racing towards your metrics…" over 14 tiles that light up
+  red behind a quiet `RaceCar`, with a checkered flag. The car crosses once: it creeps toward the
+  flag (not real progress; the backend reports none), then zooms past it and off the edge when
+  `finished`. SelectedRunDetails keeps it up 1s after the job succeeds for that. A toast says when
+  the job finishes or fails (`usePipelineRuns`).
 - `components/runs/RunSearch` (Search in the Runs day panel): `rows`, `onSelect`, `className`. Top 20
   matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
 

@@ -9,6 +9,7 @@ import {
   type PipelineStatus,
 } from "@schemas/pipeline.schema";
 import axios from "@api/client";
+import { showToast } from "@components/ui/toastStore";
 import { penelopeRunKeys, pipelineRunKeys, runDataKeys, runKeys } from "@api/queryKeys";
 import { apiUrls } from "@utils/urls";
 import { z } from "zod";
@@ -31,7 +32,8 @@ function invalidateAfterJob(queryClient: QueryClient, runId: string, status: Pip
 }
 
 // Hook for listing pipeline jobs, newest first. Polls while any listed job is queued
-// or running; when one finishes, the affected queries are refreshed (invalidateAfterJob).
+// or running; when one finishes, the affected queries are refreshed (invalidateAfterJob)
+// and a toast says how it went.
 export const usePipelineRuns = (filters: PipelineRunFilters = {}) => {
   const queryClient = useQueryClient();
 
@@ -59,7 +61,15 @@ export const usePipelineRuns = (filters: PipelineRunFilters = {}) => {
     const finishedJobIds = previousActiveJobIds.current.filter((id) => !activeJobIds.includes(id));
     previousActiveJobIds.current = activeJobIds;
     for (const job of query.data ?? []) {
-      if (finishedJobIds.includes(job.id)) invalidateAfterJob(queryClient, job.run_id, job.status);
+      if (!finishedJobIds.includes(job.id)) continue;
+      invalidateAfterJob(queryClient, job.run_id, job.status);
+      // "Run 3adaad41", as utils/calendar's runName writes it.
+      const name = `Run ${job.run_id.slice(0, 8)}`;
+      if (job.status === "succeeded") {
+        showToast("success", `Pipeline finished for ${name}. Results updated.`);
+      } else if (job.status === "failed") {
+        showToast("error", `Pipeline failed for ${name}.`);
+      }
     }
   }, [activeJobIds, query.data, queryClient]);
 
