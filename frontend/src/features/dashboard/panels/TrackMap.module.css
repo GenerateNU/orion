@@ -269,11 +269,10 @@
 }
 
 /* Hover time from other panels (charts). */
+/* The car at the charts' hover point: faded as a whole (not part by part, so
+   the parts don't show through each other) and never in the way of a drag. */
 .ghost {
-  fill: none;
-  stroke: var(--track-handle);
-  stroke-width: 1.5;
-  opacity: 0.75;
+  opacity: 0.4;
   pointer-events: none;
 }
 

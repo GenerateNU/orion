@@ -33,6 +33,10 @@ export type TimeSeriesChartProps = {
   onResetWindow?: () => void;
   // The x under the cursor (RunTime, or track %), null when it leaves the chart.
   onHoverTime?: (time: RunTime | null) => void;
+  // A second dashed line at an x set from outside (the car dragged on the track
+  // map), shown only inside the visible window. Called with a listener; returns
+  // the unsubscribe. Keep it stable: the line moves without re-rendering.
+  subscribeMarker?: (onChange: (x: number | null) => void) => () => void;
 };
 
 type ChartCallbacks = Pick<
@@ -103,6 +107,24 @@ const clearSelection = (chart: uPlot) => {
   chart.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
 };
 
+// The marker at `x`, or hidden when `x` is null or outside the visible window.
+// On a track chart the lap is a loop: a window through the start/finish line
+// (e.g. -5% to 5%) shows 98% at -2%.
+const placeMarker = (
+  chart: uPlot,
+  el: HTMLElement | null,
+  x: number | null,
+  xAxis: "time" | "track",
+) => {
+  if (!el) return;
+  const { min, max } = chart.scales.x;
+  const candidates = x === null ? [] : xAxis === "track" ? [x, x - 100, x + 100] : [x];
+  const shown =
+    min == null || max == null ? undefined : candidates.find((c) => c >= min && c <= max);
+  el.hidden = shown === undefined;
+  if (shown !== undefined) el.style.left = `${chart.valToPos(shown, "x")}px`;
+};
+
 const applyWindow = (chart: uPlot, timeWindow: TimeWindow | null) => {
   const times = chart.data[0];
   if (times.length === 0) return;
@@ -118,6 +140,7 @@ export const TimeSeriesChart = ({
   onCommitWindow,
   onResetWindow,
   onHoverTime,
+  subscribeMarker,
 }: TimeSeriesChartProps) => {
   // A track chart always spans 0–100% unless zoomed, wherever the data starts and ends.
   const shownWindow = visibleWindow ?? (xAxis === "track" ? TRACK_RANGE : null);
@@ -125,6 +148,8 @@ export const TimeSeriesChart = ({
   const chartRef = useRef<uPlot | null>(null);
   const draggingRef = useRef(false);
   const windowRef = useRef(shownWindow);
+  const markerRef = useRef<HTMLDivElement | null>(null);
+  const markerXRef = useRef<number | null>(null);
 
   const callbacksRef = useRef<ChartCallbacks>({});
   useEffect(() => {
@@ -197,6 +222,13 @@ export const TimeSeriesChart = ({
         })),
       ],
       hooks: {
+        // Zooming or resizing moves the marker with the plot.
+        setScale: [
+          (chart, key) => {
+            if (key === "x") placeMarker(chart, markerRef.current, markerXRef.current, xAxis);
+          },
+        ],
+        setSize: [(chart) => placeMarker(chart, markerRef.current, markerXRef.current, xAxis)],
         setSelect: [
           (chart) => {
             if (draggingRef.current) {
@@ -233,7 +265,13 @@ export const TimeSeriesChart = ({
 
     const chart = new uPlot({ ...opts, width: el.clientWidth }, dataRef.current, el);
     chartRef.current = chart;
+    const marker = document.createElement("div");
+    marker.className = styles.marker;
+    marker.hidden = true;
+    chart.over.appendChild(marker);
+    markerRef.current = marker;
     applyWindow(chart, windowRef.current);
+    placeMarker(chart, marker, markerXRef.current, xAxis);
 
     const onDown = () => {
       draggingRef.current = true;
@@ -257,8 +295,19 @@ export const TimeSeriesChart = ({
       window.removeEventListener("mouseup", onUp);
       chart.destroy();
       chartRef.current = null;
+      markerRef.current = null;
     };
-  }, [opts, height]);
+  }, [opts, height, xAxis]);
+
+  useEffect(
+    () =>
+      subscribeMarker?.((x) => {
+        markerXRef.current = x;
+        const chart = chartRef.current;
+        if (chart) placeMarker(chart, markerRef.current, x, xAxis);
+      }),
+    [subscribeMarker, xAxis],
+  );
 
   useEffect(() => {
     windowRef.current = shownWindow;

@@ -93,6 +93,35 @@ export const useHoverTimeSubscription = (onChange: (time: RunTime | null) => voi
   );
 };
 
+// Subscribes a chart to the dragged car's position (carCursor), for its
+// `subscribeMarker`: stable per run, called outside React rendering.
+export const useCarCursorSubscribe = () => {
+  const store = useDashboardStoreApi();
+  return useCallback(
+    (onChange: (x: number | null) => void) =>
+      store.subscribe((state, previous) => {
+        if (state.carCursor !== previous.carCursor) onChange(state.carCursor);
+      }),
+    [store],
+  );
+};
+
+// Lap mode's useHoverTimeSubscription: the hovered lap percent.
+export const useHoverPercentSubscription = (onChange: (percent: number | null) => void) => {
+  const store = useDashboardStoreApi();
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(
+    () =>
+      store.subscribe((state, previous) => {
+        if (state.hoverPercent !== previous.hoverPercent) onChangeRef.current(state.hoverPercent);
+      }),
+    [store],
+  );
+};
+
 // For the GPS switch itself. The map layer it controls uses
 // useShowGpsSubscription instead, so toggling never re-renders the map.
 export const useShowGps = (): boolean => useStore(useDashboardStoreApi(), (state) => state.showGps);
@@ -209,6 +238,8 @@ export const useDashboardActions = () => {
           resetScroll: false,
         }),
       setHoverTime: (time: RunTime | null) => store.getState().setHoverTime(time),
+      setHoverPercent: (percent: number | null) => store.getState().setHoverPercent(percent),
+      setCarCursor: (x: number | null) => store.getState().setCarCursor(x),
       setHoverLap: (lap: number | null) => store.getState().setHoverLap(lap),
       setShowGps: (show: boolean) => store.getState().setShowGps(show),
     };

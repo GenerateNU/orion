@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 import { useLapSensorTraces, useLaps } from "@features/dashboard/data/useDashboardData";
-import { useDashboardActions, usePercentWindow } from "@features/dashboard/state/useDashboard";
+import {
+  useCarCursorSubscribe,
+  useDashboardActions,
+  usePercentWindow,
+} from "@features/dashboard/state/useDashboard";
 import {
   lapNeighbours,
   lapSeries,
@@ -38,7 +42,8 @@ export default function LapSensorChart({ name, unit, height, lapIds }: LapSensor
     fetchIds,
   );
   const percentWindow = usePercentWindow();
-  const { commitPercentWindow, resetPercentWindow } = useDashboardActions();
+  const { commitPercentWindow, resetPercentWindow, setHoverPercent } = useDashboardActions();
+  const subscribeCarCursor = useCarCursorSubscribe();
 
   const series = useMemo<ChartSeries[]>(() => {
     const byId = new Map((traces ?? []).map((trace) => [trace.lapId, trace]));
@@ -94,6 +99,8 @@ export default function LapSensorChart({ name, unit, height, lapIds }: LapSensor
       visibleWindow={percentWindow}
       onCommitWindow={commitPercentWindow}
       onResetWindow={resetPercentWindow}
+      onHoverTime={setHoverPercent}
+      subscribeMarker={subscribeCarCursor}
     />
   );
 }
