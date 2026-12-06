@@ -69,6 +69,7 @@ class RunSyncResponse(BaseModel):
     updated: int = Field(
         description="Runs already in OrionDB whose `run_time` was set or changed.",
         examples=[1],
+    )
 class RunLapSummaryResponse(BaseModel):
     """A run's lap count and fastest lap, from OrionDB `laps`, as returned by
     `GET /runs/{run_id}/laps/summary`."""
