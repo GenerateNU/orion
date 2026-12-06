@@ -19,8 +19,24 @@
 }
 
 .summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font: var(--type-data-axis);
   color: var(--text-muted);
+}
+
+/* One lap picked: its time, large. */
+.time {
+  font: var(--type-data-readout-m);
+  color: var(--text-primary);
+}
+
+.best {
+  font: var(--type-label-s);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--data-start-finish);
 }
 
 .row {

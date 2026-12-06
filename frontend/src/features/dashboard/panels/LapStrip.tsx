@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import IconButton from "@components/ui/IconButton";
 import Tooltip from "@components/ui/Tooltip";
@@ -51,7 +51,7 @@ export default function LapStrip() {
     }
   }, [active]);
 
-  const header = (summary?: string) => (
+  const header = (summary?: ReactNode) => (
     <div className={styles.header}>
       <h2 className={styles.title}>Laps{laps && laps.length > 0 ? ` · ${laps.length}` : ""}</h2>
       {summary && <span className={styles.summary}>{summary}</span>}
@@ -111,16 +111,22 @@ export default function LapStrip() {
     go(event.key === "ArrowLeft" ? previous : next);
   };
 
-  let summary: string;
+  let summary: ReactNode;
   if (selected.length === 0) {
     summary = `Whole run · ${formatDuration(run?.duration_s ?? null)}`;
   } else if (selected.length === 1) {
+    // The picked lap is already highlighted in the strip, so just its time, large.
     const lap = laps.find((l) => l.id === selected[0]);
-    summary = lap
-      ? `Lap ${lap.id} · ${formatLapTime(lapSeconds(lap))}${lap.id === best.id ? " · best lap" : ""}`
-      : `Lap ${selected[0]}`;
+    summary = lap ? (
+      <>
+        {lap.id === best.id && <span className={styles.best}>Best lap</span>}
+        <span className={styles.time}>{formatLapTime(lapSeconds(lap))}</span>
+      </>
+    ) : (
+      `Lap ${selected[0]}`
+    );
   } else {
-    summary = `${selected.length} laps · use arrows to move L${active}`;
+    summary = `${selected.length} laps`;
   }
 
   return (
