@@ -235,7 +235,7 @@ All variables go in the repo-root `.env`, which is shared by every service and t
 | `PENELOPE_DATABASE_URL`  | unset (Penelope features off)   | Real Penelope (VPN) or penelope2 (Neon)         |
 | `PIPELINE_API_URL`       | `http://localhost:8200`         | Where the backend reaches the pipeline API (compose sets it) |
 | `PIPELINE_PAGE_SIZE`     | `100000`                        | Max rows per page in each pipeline step         |
-| `GPS_TIME_OFFSET_S`      | `3`                             | Seconds added to `gps_location` timestamps      |
+| `GPS_TIME_OFFSET_S`      | `3`                             | Fallback GPS lag (s), **subtracted** from GPS timestamps when the clean step can't measure it, or the run isn't cleaned yet |
 | `API_PROXY_TARGET`       | `http://localhost:8100`         | Where Vite forwards `/api` (`npm run dev` only) |
 
 ## Development without Docker

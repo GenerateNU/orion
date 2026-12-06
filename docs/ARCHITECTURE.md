@@ -251,9 +251,12 @@ Reads Penelope `data` for one run and writes `cleaned_data`.
 2. `extract` pages through the run's readings ordered by `(time, raw_tag)`,
    pulling **only tags in the map**. Unmapped tags never leave Penelope.
 3. `transform` renames each `raw_tag` to its `sensor` (an unmapped tag at this
-   point is treated as a bug and raises), and adds `GPS_TIME_OFFSET_S`
-   (default 3 s) to `gps_location` timestamps, because GPS lags the other
-   sensors.
+   point is treated as a bug and raises), and **subtracts** the GPS lag from
+   the timestamps of GPS-lagged sensors (`gps_lagged` in `sensor_catalog`),
+   because GPS lags the other sensors: corrected time = Penelope time - lag.
+   The lag is measured per run with a sliding window (`gps_lag.py`), and
+   `GPS_TIME_OFFSET_S` (default 3 s) is the fallback where it can't be
+   measured. This used to add the offset; it now subtracts it.
 
 Unit conversion, deduplication and outlier rejection are not done yet. Values
 are stored in the units listed in the catalog.

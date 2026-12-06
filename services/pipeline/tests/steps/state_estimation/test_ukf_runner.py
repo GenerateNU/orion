@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from orion_pipeline.steps.state_estimation.state import OMEGA, PX, PY, THETA, V
+from orion_pipeline.steps.state_estimation.state_model_config import UKFConfig
 from orion_pipeline.steps.state_estimation.ukf_runner import Tick, UKFRunner
 
 T0 = pd.Timestamp("2026-01-01")
@@ -59,8 +60,10 @@ def test_starts_from_two_fixes():
 def test_start_heading_uncertainty_comes_from_the_baseline():
     tick = run(readings(*START))[0]
 
-    # Two fixes 15 m apart, each off by ~3.4 m: heading var 2 * 3.4^2 / 15^2
-    np.testing.assert_allclose(tick.p[THETA, THETA], 2 * GPS_STD_M**2 / 15**2)
+    # Two fixes 15 m apart, each off by the GPS noise std: heading var
+    # 2 * std^2 / 15^2. The std is a tuning value, so read it from the config.
+    gps_std = UKFConfig().gps_std_m
+    np.testing.assert_allclose(tick.p[THETA, THETA], 2 * gps_std**2 / 15**2)
 
 
 def test_stale_first_fix_is_replaced():

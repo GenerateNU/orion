@@ -41,6 +41,23 @@ def select_cleaned_readings(
     )
 
 
+def select_cleaned_readings_between(
+    run_id: str, sensors: Iterable[str], start: datetime, end: datetime
+) -> Select[datetime, str, list[float]]:
+    """One run's cleaned readings for the given sensors with `start <= time <= end`,
+    ordered by time. `cleaned_data.time` is naive UTC, so pass naive UTC bounds."""
+    return (
+        select_cleaned_readings(run_id, sensors)
+        .where(CleanedData.time >= start, CleanedData.time <= end)
+        .order_by(CleanedData.time)
+    )
+
+
+def select_run_is_cleaned(run_id: str) -> Select[bool]:
+    """Whether the clean step has written any `cleaned_data` rows for the run."""
+    return select(exists().where(CleanedData.run_id == run_id))
+
+
 def select_estimated_positions(run_id: str) -> Select[datetime, float, float]:
     """Estimated (lat, lon) for one whole run, ordered by time."""
     return (

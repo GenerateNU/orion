@@ -1,4 +1,5 @@
-"""Raw sensor data straight from Penelope (read-only), for debugging what the car sent."""
+"""Sensor data from Penelope (read-only). GPS sensors of cleaned runs come from
+OrionDB `cleaned_data`, so their times carry the clean step's lag correction."""
 
 from datetime import datetime
 from typing import Annotated
@@ -57,8 +58,10 @@ async def get_sensor_data(
     end: Annotated[datetime, Query(description="Inclusive.")],
     service: SensorService = Depends(get_sensor_service),
 ) -> SensorDataResponse:
-    """Every reading of the requested sensors between `start` and `end`, as stored in
-    Penelope, with no downsampling.
+    """Every reading of the requested sensors between `start` and `end`, with no
+    downsampling. Lagged GPS sensors are time-corrected: from `cleaned_data` once the
+    run is cleaned, else by `GPS_TIME_OFFSET_S`. Everything else is as stored in
+    Penelope.
 
     The time bounds are required so a request can't pull a whole run. A sensor with no
     rows in the range (or an unknown run) comes back as an empty series.

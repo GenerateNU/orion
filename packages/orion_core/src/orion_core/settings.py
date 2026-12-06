@@ -22,8 +22,10 @@ class Settings(BaseSettings):
     pipeline_api_url: str = "http://localhost:8200"
     # How many rows each extract section can pull at once.
     pipeline_page_size: int = 100_000
-    # Seconds added to lagged sensors' timestamps (gps_lagged in sensor_catalog), by both
-    # the clean step and the backend sensors API. 0 disables the correction.
+    # Fallback GPS lag (s) for lagged sensors (gps_lagged in sensor_catalog), subtracted
+    # from their timestamps: corrected time = Penelope time - lag. The clean step uses it
+    # where it can't measure the lag; the backend sensors API uses it for runs that
+    # aren't cleaned yet (cleaned runs read the measured lag from cleaned_data).
     gps_time_offset_s: float = 3.0
 
 
