@@ -14,14 +14,15 @@
   min-height: 36px;
 }
 
-/* Heading/H3 */
-.heading {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The run's name (RunTitle), in Heading/H3; shrinks, with an ellipsis, before the
+   Re-run button does. */
+.title {
+  flex: 0 1 auto;
   font: var(--type-heading-h3);
-  color: var(--text-primary);
+}
+
+.header > :not(.title) {
+  flex-shrink: 0;
 }
 
 /* Three compact tiles (StatTile size="sm") sharing one row equally. */

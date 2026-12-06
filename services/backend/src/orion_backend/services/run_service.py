@@ -2,10 +2,12 @@ import asyncio
 import logging
 from datetime import datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from orion_backend.core.exceptions import (
     AlreadyExistsError,
+    ConflictError,
     DomainError,
     NotFoundError,
     UpstreamError,
@@ -17,6 +19,7 @@ from orion_backend.schemas.run_schema import (
     RunCreateRequest,
     RunLapsResponse,
     RunLapSummaryResponse,
+    RunRenameRequest,
     RunResponse,
     RunUpdateRequest,
 )
@@ -71,6 +74,20 @@ class RunService:
 
     async def get_run(self, run_id: str) -> RunResponse:
         run = await self.repository.get_run(run_id)
+        if run is None:
+            raise NotFoundError("Run", run_id)
+        return RunResponse.model_validate(run)
+
+    async def rename_run(self, run_id: str, body: RunRenameRequest) -> RunResponse:
+        """Set (or clear, with `null`) a run's display name. 409 if another run
+        already has that name, ignoring case."""
+        if body.name is not None and await self.repository.name_taken(body.name, run_id):
+            raise ConflictError(f"A run named '{body.name}' already exists")
+        try:
+            run = await self.repository.rename_run(run_id, body.name)
+        except IntegrityError as exc:
+            # Lost a race with a concurrent rename to the same name.
+            raise ConflictError(f"A run named '{body.name}' already exists") from exc
         if run is None:
             raise NotFoundError("Run", run_id)
         return RunResponse.model_validate(run)

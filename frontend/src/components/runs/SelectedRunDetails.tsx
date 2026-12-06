@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import PipelineLoader from "@components/runs/PipelineLoader";
 import RunActions from "@components/runs/RunActions";
+import RunTitle from "@components/runs/RunTitle";
 import Button, { ButtonLink } from "@components/ui/Button";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
@@ -21,9 +22,9 @@ type SelectedRunDetailsProps = {
   onQueue: (runId: string) => void;
 };
 
-// Figma "Selected run": the run's name (with Re-run once it's loaded), its headline
-// numbers, then its main action: Open dashboard when it has data, otherwise
-// RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
+// Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
+// once it's loaded), its headline numbers, then its main action: Open dashboard when
+// it has data, otherwise RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
 // PipelineLoader shows below; a re-run keeps its stats and Open dashboard.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";
@@ -57,9 +58,15 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
-        <h3 id="selected-run-heading" className={styles.heading} title={row.runId}>
-          {runName(row)}
-        </h3>
+        {/* Names live on the OrionDB run, which exists once a job has been queued. */}
+        <RunTitle
+          key={row.runId}
+          run={row}
+          canRename={row.canOpen}
+          as="h3"
+          id="selected-run-heading"
+          className={styles.title}
+        />
         {row.status === "loaded" && (
           <Button
             variant="secondary"

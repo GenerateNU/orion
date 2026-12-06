@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 class RunResponse(BaseModel):
@@ -11,6 +11,14 @@ class RunResponse(BaseModel):
     run_id: str = Field(
         description="Penelope run id. Used as `{run_id}` in every per-run route.",
         examples=["run-123"],
+    )
+    name: str | None = Field(
+        default=None,
+        description=(
+            "User-chosen display name, unique across runs ignoring case. `null` if the "
+            "run hasn't been named."
+        ),
+        examples=["Endurance practice 1"],
     )
     start_time: datetime | None = Field(
         description=(
@@ -77,6 +85,28 @@ class RunLapSummaryResponse(BaseModel):
         ),
         examples=[39.93],
     )
+
+
+RUN_NAME_MAX_LENGTH = 100
+
+
+class RunRenameRequest(BaseModel):
+    """Body of `PATCH /runs/{run_id}`."""
+
+    name: str | None = Field(
+        max_length=RUN_NAME_MAX_LENGTH,
+        description=(
+            "New display name. Leading/trailing whitespace is trimmed; `null` or blank "
+            "clears the name. Must be unique across runs, ignoring case."
+        ),
+        examples=["Endurance practice 1"],
+    )
+
+    @field_validator("name")
+    @classmethod
+    def _blank_is_none(cls, name: str | None) -> str | None:
+        name = name.strip() if name is not None else None
+        return name or None
 
 
 class LapResponse(BaseModel):

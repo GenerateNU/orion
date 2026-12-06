@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from orion_backend.core.database import get_orion_db
+from orion_backend.core.database import OrionDb
 from orion_backend.core.openapi import error_responses
 from orion_backend.schemas.state_schema import StateDataResponse
 from orion_backend.services.state_service import StateService
@@ -14,7 +14,7 @@ from orion_backend.services.state_service import StateService
 router = APIRouter(tags=["state"])
 
 
-def get_state_service(db: AsyncSession = Depends(get_orion_db)) -> StateService:
+def get_state_service(db: OrionDb) -> StateService:
     return StateService(db)
 
 

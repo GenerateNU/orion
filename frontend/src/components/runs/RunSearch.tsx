@@ -125,7 +125,8 @@ export default function RunSearch({ rows, onSelect, className }: RunSearchProps)
                 <span className={styles.name} title={row.runId}>
                   {runName(row)}
                 </span>
-                <span className={styles.time}>{formatRunDateTime(row)}</span>
+                {/* An unnamed run's name is already its start time. */}
+                {row.name && <span className={styles.time}>{formatRunDateTime(row)}</span>}
               </li>
             ))
           )}
