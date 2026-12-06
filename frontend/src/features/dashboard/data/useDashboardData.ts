@@ -1,12 +1,21 @@
 import { useCallback, useMemo } from "react";
 import { keepPreviousData } from "@tanstack/react-query";
 import type { MetricsResponse } from "@schemas/metrics.schema";
-import type { SensorDataResponse, SensorSeries } from "@schemas/sensor.schema";
+import type {
+  LapSensorDataResponse,
+  SensorDataResponse,
+  SensorSeries,
+} from "@schemas/sensor.schema";
 import type { StateDataResponse } from "@schemas/state.schema";
 import { useMetrics } from "@hooks/useMetrics";
-import { useSensorData } from "@hooks/useSensors";
+import { useIdealLap } from "@hooks/useIdealLap";
+import { useLapSensorData, useSensorData } from "@hooks/useSensors";
 import { useStateEstimation } from "@hooks/useStateEstimation";
-import { useCommittedWindow, useDashboardRun } from "@features/dashboard/state/useDashboard";
+import {
+  useCommittedWindow,
+  useDashboardRun,
+  useSelectedLaps,
+} from "@features/dashboard/state/useDashboard";
 import { lapsFromMetrics, type Lap } from "@features/dashboard/utils/laps";
 import { snapWindow, toIsoRange, type TimeWindow } from "@features/dashboard/utils/time";
 
@@ -60,6 +69,55 @@ export const useLaps = () => {
   return { laps: metrics, lapsIsLoading: metricsIsLoading, lapsError: metricsError };
 };
 
+// Lap mode: the run has laps and its positions have lap percents (the pipeline's
+// lap progress step). The track map then draws only the picked laps, its slider
+// sets a lap percent window (?p=), and the charts plot each picked lap against lap
+// percent. A run without lap percents shows the run over time instead: one with no
+// laps, or (until the pipeline handles them) fewer than 3. Once a run gets lap
+// percents, it switches over by itself.
+//
+// Undefined until that's known (laps and positions loading): show a loading state
+// rather than starting in the wrong mode.
+export const useLapMode = (): boolean | undefined => {
+  const { laps, lapsError } = useLaps();
+  const selectedLaps = useSelectedLaps();
+  const hasLapPercents = useRunHasLapPercents();
+  if (lapsError) return false;
+  if (laps === undefined) return undefined;
+  if (laps.length === 0) return false;
+  if (hasLapPercents === undefined) return undefined;
+  if (!hasLapPercents) return false;
+  // A lap is always picked: until the lap strip picks lap 1, not known yet.
+  return selectedLaps.length > 0 ? true : undefined;
+};
+
+const hasAnyLapPercent = (data: StateDataResponse) =>
+  data.lap_percent.some((percent) => percent !== null);
+
+// Whether any of the run's positions has a lap percent; undefined while loading.
+// Reads the whole-run positions the track map loads (the same request and cache
+// entry as useRunPositions("overview")), so it costs no extra request.
+const useRunHasLapPercents = (): boolean | undefined => {
+  const { runId, timeline } = useDashboardRun();
+  const range = useMemo(
+    () => (timeline ? toIsoRange(timeline, null, "naive") : undefined),
+    [timeline],
+  );
+  const { stateData, stateDataError } = useStateEstimation(runId, range, {
+    select: hasAnyLapPercent,
+  });
+  return stateDataError ? false : stateData;
+};
+
+// Lap mode's track: the run's ideal lap, the line lap percents are measured along.
+// Undefined until loaded, and for runs without one (fewer than 3 laps).
+export const useRunIdealLap = () => {
+  const { runId } = useDashboardRun();
+  const lapMode = useLapMode();
+  const { idealLap } = useIdealLap(runId, { enabled: lapMode === true });
+  return idealLap;
+};
+
 export type RunPositions = {
   // The run's start in epoch ms: RunTime = time[i] - startMs.
   startMs: number;
@@ -67,6 +125,9 @@ export type RunPositions = {
   time: Float64Array;
   // [latitude, longitude], same length as `time`.
   positions: [number, number][];
+  // Lap percent (0-100) of each position, same length as `time`; null off track
+  // or when the run has no lap percents.
+  lapPercent: (number | null)[];
 };
 
 export const useRunPositions = (scope: DataScope) => {
@@ -83,6 +144,7 @@ export const useRunPositions = (scope: DataScope) => {
       startMs,
       time: data.time,
       positions: data.positions,
+      lapPercent: data.lap_percent,
     }),
     [startMs],
   );
@@ -131,5 +193,53 @@ export const useSensorTrace = (sensors: readonly string[], scope: DataScope) => 
     traceIsLoading: sensorDataIsLoading,
     traceIsPlaceholderData: sensorDataIsPlaceholderData,
     traceError: sensorDataError,
+  };
+};
+
+// One lap's readings of a sensor by lap percent: `values[i]` at `percent[i]`,
+// ascending. Readings with no value are left out.
+export type LapTrace = {
+  lapId: number;
+  percent: number[];
+  values: number[];
+};
+
+// Each of `lapIds`' readings of `sensor` (its first value) by lap percent, for
+// comparing laps. Keep `lapIds` stable (the URL's list, or a memo).
+export const useLapSensorTraces = (sensor: string, lapIds: readonly number[]) => {
+  const { runId } = useDashboardRun();
+  const range = useMemo(() => ({ sensors: [sensor], lap_ids: [...lapIds] }), [sensor, lapIds]);
+  const select = useCallback(
+    (data: LapSensorDataResponse): LapTrace[] =>
+      data.flatMap((response): LapTrace[] => {
+        const series = response.series[sensor];
+        if (!series) return [];
+        const points = series.values
+          .map((value, i) => [series.lap_percent[i], value[0]] as const)
+          .filter(
+            (point): point is readonly [number, number] => point[0] != null && point[1] != null,
+          )
+          .sort((a, b) => a[0] - b[0]);
+        return [
+          {
+            lapId: response.lap_id,
+            percent: points.map((p) => p[0]),
+            values: points.map((p) => p[1]),
+          },
+        ];
+      }),
+    [sensor],
+  );
+  const {
+    lapSensorData,
+    lapSensorDataIsLoading,
+    lapSensorDataIsPlaceholderData,
+    lapSensorDataError,
+  } = useLapSensorData(runId, range, { select, placeholderData: keepPreviousData });
+  return {
+    traces: lapSensorData,
+    tracesIsLoading: lapSensorDataIsLoading,
+    tracesIsPlaceholderData: lapSensorDataIsPlaceholderData,
+    tracesError: lapSensorDataError,
   };
 };

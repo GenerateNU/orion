@@ -1,25 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
+import { Maximize2, Pencil } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
-import PageHeader from "@components/layout/PageHeader";
+import TopBar from "@components/layout/TopBar";
 import RunNameEditor from "@components/runs/RunNameEditor";
-import StatusBadge from "@components/runs/StatusBadge";
-import Button, { ButtonLink } from "@components/ui/Button";
 import IconButton from "@components/ui/IconButton";
+import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
 import { defaultRunName, runName } from "@utils/calendar";
-import { formatDate, formatDuration } from "@utils/format";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
+import LapStrip from "@features/dashboard/panels/LapStrip";
+import ShareButton from "@features/dashboard/panels/ShareButton";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
-import { useRunPipeline } from "@hooks/useRunPipeline";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
 
 const dashboardRoute = getRouteApi("/runs/$runId/dashboard");
@@ -35,18 +34,59 @@ export default function DashboardView() {
   );
 }
 
-// The run dashboard: the track map beside the sensor charts. Each panel reads shared state through
+// The run dashboard: the lap strip and track map beside the sensor charts. Each panel reads shared state through
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
   const [isRenaming, setIsRenaming] = useState(false);
-  const pipeline = useRunPipeline(runId);
+  const [trackExpanded, setTrackExpanded] = useState(false);
+  const trackPanelRef = useRef<HTMLElement>(null);
 
+  // The run's name, or its start time while unnamed ("Run 3adaad41" until it loads).
+  const nameFields = {
+    runId,
+    name: run?.name ?? null,
+    time: run ? (run.run_time ?? run.start_time) : null,
+  };
+
+  // Figma "Top Bar" (Context=Run): the page's only header. The h1 is for screen
+  // readers; the breadcrumb shows the same label, renamable once the run has loaded.
   const breadcrumb = (
-    <Breadcrumb>
-      <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
-      <BreadcrumbCurrent mono>{runId}</BreadcrumbCurrent>
-    </Breadcrumb>
+    <>
+      <h1 className="sr-only">{runName(nameFields)}</h1>
+      <TopBar className={styles.topBar} actions={<ShareButton />}>
+        <Breadcrumb>
+          <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
+          {isRenaming && run ? (
+            <BreadcrumbCurrent>
+              <RunNameEditor
+                runId={run.run_id}
+                name={run.name}
+                defaultName={defaultRunName(nameFields)}
+                onDone={() => setIsRenaming(false)}
+              />
+            </BreadcrumbCurrent>
+          ) : (
+            <span className={styles.crumbTitle}>
+              <BreadcrumbCurrent>
+                <span
+                  title={runId}
+                  // Mouse shortcut for the Rename button beside it.
+                  onDoubleClick={run ? () => setIsRenaming(true) : undefined}
+                >
+                  {runName(nameFields)}
+                </span>
+              </BreadcrumbCurrent>
+              {run && (
+                <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
+                  <Pencil aria-hidden="true" />
+                </IconButton>
+              )}
+            </span>
+          )}
+        </Breadcrumb>
+      </TopBar>
+    </>
   );
 
   if (runIsLoading) {
@@ -63,7 +103,6 @@ function RunDashboard() {
     return (
       <>
         {breadcrumb}
-        <PageHeader title="Dashboard" />
         {notFound || !runError ? (
           <EmptyState message="This run hasn't been processed. Queue its pipeline from Runs." />
         ) : (
@@ -73,59 +112,45 @@ function RunDashboard() {
     );
   }
 
-  const nameFields = {
-    runId: run.run_id,
-    name: run.name,
-    time: run.run_time ?? run.start_time,
-  };
-
   return (
     <>
       {breadcrumb}
-      <PageHeader
-        variant="entity"
-        title={runName(nameFields)}
-        badge={<StatusBadge status="loaded" size="l" />}
-        titleAction={
-          <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
-            <Pencil aria-hidden="true" />
-          </IconButton>
-        }
-        onTitleDoubleClick={() => setIsRenaming(true)}
-        titleEditor={
-          isRenaming ? (
-            <RunNameEditor
-              runId={run.run_id}
-              name={run.name}
-              defaultName={defaultRunName(nameFields)}
-              onDone={() => setIsRenaming(false)}
-            />
-          ) : undefined
-        }
-        description={`${formatDate(run.run_time ?? run.start_time)} · ${formatDuration(run.duration_s)}`}
-        actions={
-          <div className={styles.actions}>
-            <Button disabled={pipeline.isBusy} onClick={pipeline.runPipeline}>
-              {pipeline.isBusy ? "Running…" : "Run pipeline"}
-            </Button>
-            <ButtonLink variant="secondary" to="/runs">
-              <span aria-hidden="true">←</span> Back to runs
-            </ButtonLink>
-          </div>
-        }
-      />
 
       <div className={styles.layout}>
-        <section className={styles.panel} aria-labelledby="track-map-heading">
-          <div className={styles.panelHeader}>
-            <h2 id="track-map-heading" className={styles.panelHeading}>
-              Track position
-            </h2>
-            <GpsToggle />
-          </div>
-          <TrackMap />
-        </section>
-        <section className={cx(styles.panel, styles.right)} aria-labelledby="sensor-charts-heading">
+        <div className={styles.left}>
+          <section className={styles.panel}>
+            <LapStrip />
+          </section>
+          <section
+            ref={trackPanelRef}
+            className={cx(styles.panel, styles.track)}
+            aria-labelledby="track-map-heading"
+          >
+            <div className={styles.panelHeader}>
+              <h2 id="track-map-heading" className={styles.panelHeading}>
+                Track position
+              </h2>
+              <div className={styles.panelActions}>
+                <GpsToggle />
+                <IconButton label="Expand" onClick={() => setTrackExpanded(true)}>
+                  <Maximize2 />
+                </IconButton>
+              </div>
+            </div>
+            <TrackMap />
+            <Modal
+              title="Track position"
+              size="expanded"
+              actions={<GpsToggle />}
+              open={trackExpanded}
+              onOpenChange={setTrackExpanded}
+              animateFrom={trackPanelRef}
+            >
+              <TrackMap zoomable />
+            </Modal>
+          </section>
+        </div>
+        <section className={styles.right} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>
             Sensors
           </h2>

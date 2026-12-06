@@ -5,14 +5,3 @@
   justify-content: flex-start;
   gap: var(--space-2);
 }
-
-.stacked {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.meta {
-  font: var(--type-data-code);
-  color: var(--text-muted);
-}

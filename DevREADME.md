@@ -94,7 +94,7 @@ proxies `/api/*` to the backend instead.
 | `sensors`             | Our clean sensor names and units                                      |
 | `sensor_sources`      | Maps each Penelope `raw_tag` (`dataTypeName`) to a sensor             |
 | `cleaned_data`        | Output of the clean step: `run_id, time, sensor, values`              |
-| `estimated_car_state` | Output of state estimation: `run_id, time, lattitude, longitude`      |
+| `estimated_car_state` | Output of state estimation: `run_id, time, latitude, longitude`      |
 | `laps`                | Output of the lap step: `run_id, lap_id, start_time, end_time`        |
 | `lap_progress`        | Output of the lap progress step: `run_id, time, lap_id, lap_percent`  |
 | `graph_tabs`          | One row (`id` 1): the dashboard's graph tabs as JSONB, shared by everyone |

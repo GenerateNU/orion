@@ -15,13 +15,14 @@ from orion_backend.core.exceptions import (
 from orion_backend.repositories.penelope_run_repository import PenelopeRunRepository
 from orion_backend.repositories.run_repository import RunRepository
 from orion_backend.schemas.run_schema import (
+    LapResponse,
     RunCreateRequest,
+    RunLapsResponse,
     RunLapSummaryResponse,
     RunRenameRequest,
     RunResponse,
     RunUpdateRequest,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,20 @@ class RunService:
         if run is None:
             raise NotFoundError("Run", run_id)
         return RunResponse.model_validate(run)
+
+    async def get_laps(self, run_id: str) -> RunLapsResponse:
+        """Every lap of the run, in order. A run the lap step hasn't processed has
+        none; an unknown run is a NotFoundError."""
+        if await self.repository.get_run(run_id) is None:
+            raise NotFoundError("Run", run_id)
+        laps = await self.repository.list_laps(run_id)
+        return RunLapsResponse(
+            run_id=run_id,
+            laps=[
+                LapResponse(lap_id=lap.lap_id, start_time=lap.start_time, end_time=lap.end_time)
+                for lap in laps
+            ],
+        )
 
     async def get_lap_summary(self, run_id: str) -> RunLapSummaryResponse:
         """Lap count and fastest lap. A run the lap step hasn't processed has no laps

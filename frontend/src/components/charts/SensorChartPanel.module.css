@@ -14,7 +14,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-top: calc(-1 * var(--space-2));
   border-bottom: 1px solid var(--border-default);
 }
 
@@ -26,14 +25,12 @@
   margin-top: var(--space-3);
 }
 
-/* Scrolls on its own, so nothing shows above or beside the tab bar. The negative
-   margin puts the scrollbar in the pane's padding instead of over the cards. */
+/* Scrolls on its own, so nothing shows above or beside the tab bar. */
 .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3) var(--space-3) var(--space-1) 0;
-  margin-right: calc(-1 * var(--space-3));
+  padding: var(--space-3) 0 var(--space-1);
 }
 
 /* Narrow screens: the dashboard stacks and the page scrolls instead. Same
@@ -67,13 +64,13 @@
   border-bottom-color: var(--accent-red);
 }
 
+/* Figma "Tab": Label/L, tracked 8%. */
 .tabLabel {
   padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font: var(--type-label-l);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -120,30 +117,14 @@
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
+  font: var(--type-label-l);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
+/* Figma "Add tab" (an Icon Button), right after the last tab's ×. */
 .newTab {
-  flex: none;
   align-self: center;
-  width: 28px;
-  height: 28px;
-  margin-left: var(--space-1);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.newTab:hover {
-  background: var(--bg-raised);
-  color: var(--text-primary);
 }
 
 .tools {
@@ -169,15 +150,9 @@
   color: var(--text-primary);
 }
 
+/* Figma "Graph layout select": a size="sm" Select, as tall as Group by sensor. */
 .select {
-  height: 28px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
-  color: var(--text-primary);
-  font-size: 13px;
-  cursor: pointer;
+  width: 120px;
 }
 
 .grid {
@@ -195,58 +170,31 @@
   }
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-canvas);
-}
-
-.cardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 32px;
-}
-
+/* The Plot Card's title (Heading/H3) as a button: same text, a hover background
+   that reaches past it without moving it. */
 .cardTitle {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  margin-left: calc(-1 * var(--space-2));
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
   border: none;
   border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 
 .cardTitle:hover {
-  background: var(--bg-raised);
-}
-
-.unit {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 400;
+  background: var(--bg-hover);
 }
 
 .picker {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   max-width: 360px;
+  font: var(--type-body-m);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
@@ -254,7 +202,8 @@
   color: var(--text-primary);
 }
 
-/* A slim bar under the cards, across every column; taller when the tab is empty. */
+/* Figma "Add graph to tab": an 88px dashed bar under the cards, across every
+   column; taller when the tab is empty. */
 .addCard {
   grid-column: 1 / -1;
   display: flex;
@@ -262,38 +211,29 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: 88px;
   padding: var(--space-3);
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .emptyTab {
   padding-block: var(--space-6);
 }
 
-.addButton {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.addButton:hover:not(:disabled) {
-  border-color: var(--text-muted);
-}
-
-.addButton:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
 .hint {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+/* Top right, beside ⋯. Shown on hover or focus where there's a mouse, always on touch. */
+.expandButton {
+  margin-left: auto;
+  transition: opacity 120ms;
+}
+
+@media (hover: hover) {
+  .card:not(:hover, :focus-within) .expandButton {
+    opacity: 0;
+  }
 }

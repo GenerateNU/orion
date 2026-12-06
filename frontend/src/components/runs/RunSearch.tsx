@@ -16,9 +16,9 @@ type RunSearchProps = {
   className?: string;
 };
 
-// Figma "Search" in the Runs top bar: find a run by name and/or date. Shows the top
+// Figma "Search" in the Runs day panel: find a run by name and/or date. Shows the top
 // matches as a listbox (arrow keys + Enter, or click); ⌘K / Ctrl+K focuses it.
-// Shorter than the stock Search (36px, like a Button) to sit lighter in the top bar.
+// Shorter than the stock Search (36px, like a Button) to sit lighter in the panel.
 export default function RunSearch({ rows, onSelect, className }: RunSearchProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);

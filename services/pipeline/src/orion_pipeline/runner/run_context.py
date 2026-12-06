@@ -1,23 +1,9 @@
 from pydantic import BaseModel
 
-from orion_core.settings import get_settings
-
 
 class RunContext(BaseModel):
-    """What a step knows about the job it's running in.
-
-    Steps take this instead of a bare run_id, so later we can add fields
-    (time range, config, progress reporting) without changing every step.
-    """
+    """Per-run settings every step can see; step tunables live in each step's config."""
 
     run_id: str
-    # Seconds added to gps_location timestamps in the clean step.
-    gps_time_offset_s: float = get_settings().gps_time_offset_s
-
-    # Lap step tunables. See the matching `lap_*` fields on Settings.
-    lap_hitbox_radius_m: float = get_settings().lap_hitbox_radius_m
-    lap_min_revisit_time_s: float = get_settings().lap_min_revisit_time_s
-    lap_min_revisit_distance_m: float = get_settings().lap_min_revisit_distance_m
-    lap_gate_search_sample_every: int = get_settings().lap_gate_search_sample_every
-    lap_gate_half_width_m: float = get_settings().lap_gate_half_width_m
-    lap_min_lap_time_s: float = get_settings().lap_min_lap_time_s
+    # Seconds added to lagged sensors' timestamps in the clean step
+    gps_time_offset_s: float

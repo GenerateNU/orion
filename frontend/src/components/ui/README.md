@@ -21,7 +21,7 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `ButtonLink`                          | Button       | Same as Button, plus router link props (`to`, `params`, `disabled`).                                                                 |
 | `IconButton`                          | Icon Button  | `label` (required: accessible name and tooltip); `variant`: `ghost` \| `secondary`; `pressed` for toggles. Child: a lucide icon.     |
 | `Input`                               | Input        | `label`, `helper`, `error` (replaces helper, marks invalid), `icon`, `variant`: `text` \| `timestamp` (mono font).                   |
-| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`. No other props.           |
+| `Select`                              | Select       | `options: {value, label}[]`, `value`, `onValueChange`, `label` or `aria-label`, `placeholder`, `disabled`, `size` (`md` \| `sm`).    |
 | `Search`                              | Search       | `aria-label` (required), plus native input props (`placeholder`, `value`, `onChange`…).                                              |
 | `Checkbox`                            | Checkbox     | `label`, `indeterminate` (Figma "Mixed"), plus native checkbox props (`checked`, `onChange`…).                                       |
 | `Toggle`                              | Toggle       | `label`, plus native checkbox props; renders as a switch. Use it for every on/off switch.                                            |
@@ -62,22 +62,34 @@ The Runs calendar page (`views/RunsView`, Figma "Runs · Calendar") is built fro
 local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
 
 - `components/calendar/MonthCalendar` (Calendar): `month`, `runsByDay` (from `groupRunsByDay`),
-  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onToday`. Month header with
-  previous/next and Today, then a Monday-first grid of six weeks.
+  `selectedDay`, `today`, `onSelectDay`, `onMonthChange` (±1), `onMonthSelect`, `onToday`. Month
+  header (a MonthPicker) with previous/next and Today, then a Monday-first grid of six weeks.
+- `components/calendar/MonthPicker` (–; Figma's "Date picker" is a placeholder): `month`,
+  `label`, `onMonthSelect`. The month heading as a button opening a popover: year ‹ ›, then its
+  twelve months.
 - `components/calendar/CalendarDay` (a Month grid cell): `day`, `runs`, `selected`, `isToday`,
   `lineCount`, `onSelect`. The date, then each run's start time with a status dot, as many as
   `lineCount` allows; when they don't all fit, the last line is "+N more".
 - `components/runs/RunStatusDot` (calendar "Ellipse"): `status`. A 6px dot in the status color: the
   compact form of StatusBadge.
 - `components/runs/DayRunsPanel` (Runs on the selected day): `day`, `runs`, `selectedRunId`,
-  `pendingRunId`, `onSelectRun`, `onQueue`, `onClose`. The day's runs by time (scrolls past about
-  four), then the selected run's `SelectedRunDetails`.
+  `pendingRunId`, `search` (a RunSearch), `nearestDays` (`{day, runCount}[]`), `onSelectRun`,
+  `onSelectDay`, `onQueue`. Always open beside the calendar (today by default): search, the day's
+  runs by time (scrolls past about four), then the selected run's `SelectedRunDetails`. A day
+  without runs says so and lists the nearest earlier and later days with runs.
 - `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, date-time with
   the full run id in an ⓘ tooltip, short run name, duration, StatusBadge. The whole row is a button.
 - `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
   Re-run (loaded runs), Duration / Laps / Best lap StatTiles (`useRunLapSummary`), then Open
-  dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded.
-- `components/runs/RunSearch` (Search in the Runs top bar): `rows`, `onSelect`, `className`. Top 20
+  dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded. While the pipeline
+  is queued or running, a PipelineLoader below; a re-run keeps its stats and Open dashboard.
+- `components/runs/PipelineLoader` (–): `label` (the progress bar's accessible name), `detail`
+  (e.g. "· #2 in queue"), `finished`. "Racing towards your metrics…" over 14 tiles that light up
+  red behind a quiet `RaceCar`, with a checkered flag. The car crosses once: it creeps toward the
+  flag (not real progress; the backend reports none), then zooms past it and off the edge when
+  `finished`. SelectedRunDetails keeps it up 1s after the job succeeds for that. A toast says when
+  the job finishes or fails (`usePipelineRuns`).
+- `components/runs/RunSearch` (Search in the Runs day panel): `rows`, `onSelect`, `className`. Top 20
   matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
 
 Not built as components: Session Timeline and the Track Map pieces (chart/map work).
@@ -85,7 +97,10 @@ Page chrome lives in `components/layout`:
 
 - `TopBar` (Figma "Top Bar"): children are a `TopBarNav` of `TopBarLink`s (Context=Library), a
   `Breadcrumb` (Context=Run), or nothing for just the logo; `actions` go on the right (Search,
-  Avatar, a Share Button…); `className`.
+  Avatar, a Share Button…); `lap` (the logo's car drives a lap of the bar every 14s; Runs
+  calendar only); `className`. The logo is the wordmark plus a `RaceCar` parked on its baseline.
+- `RaceCar` (–): the animated logo car (spinning wheels, body bob, wind lines); `quiet` drops the
+  wind and speed lines; size it with `className`.
 - `ResizeHandle` (–): `label`, `value`, `min`, `max`, `onResizeStart`, `onResize` (px dragged since
   the start), `onReset` (double-click). A vertical splitter between two panes: drag it, or focus it
   and use ←/→. The parent owns and clamps the size, e.g. the Runs day panel's width.

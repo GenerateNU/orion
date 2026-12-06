@@ -7,11 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from orion_backend.core.database import OrionDb, get_optional_penelope_db
 from orion_backend.core.openapi import error_responses
+from orion_backend.schemas.ideal_lap_schema import IdealLapResponse
 from orion_backend.schemas.run_schema import (
+    RunLapsResponse,
     RunLapSummaryResponse,
     RunRenameRequest,
     RunResponse,
 )
+from orion_backend.services.ideal_lap_service import IdealLapService
 from orion_backend.services.run_service import RunService
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -68,6 +71,21 @@ async def rename_run(
 
 
 @router.get(
+    "/{run_id}/laps",
+    response_model=RunLapsResponse,
+    summary="List a run's laps",
+    responses=error_responses(404),
+)
+async def list_run_laps(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: RunService = Depends(get_run_service),
+) -> RunLapsResponse:
+    """Every lap of the run with its start and end time, from OrionDB `laps`. Empty
+    until the lap step has run. 404 if OrionDB has never seen the run."""
+    return await service.get_laps(run_id)
+
+
+@router.get(
     "/{run_id}/laps/summary",
     response_model=RunLapSummaryResponse,
     summary="Get a run's lap summary",
@@ -81,6 +99,26 @@ async def get_run_lap_summary(
     lap step hasn't processed comes back with `lap_count: 0`. 404 if OrionDB has never
     seen the run."""
     return await service.get_lap_summary(run_id)
+
+
+def get_ideal_lap_service(db: OrionDb) -> IdealLapService:
+    return IdealLapService(db)
+
+
+@router.get(
+    "/{run_id}/ideal-lap",
+    response_model=IdealLapResponse,
+    summary="Get a run's ideal lap",
+    responses=error_responses(404),
+)
+async def get_ideal_lap(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: IdealLapService = Depends(get_ideal_lap_service),
+) -> IdealLapResponse:
+    """The line every lap percent is measured along (docs/lap_progress.md), from
+    OrionDB `ideal_lap`, written by the lap progress step. 404 if the run has none:
+    unknown, not processed by the lap progress step, or fewer than 3 laps."""
+    return await service.get_ideal_lap(run_id)
 
 
 @router.delete(

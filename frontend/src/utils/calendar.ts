@@ -108,6 +108,12 @@ const dayHeadingFormat = new Intl.DateTimeFormat(undefined, {
   month: "long",
   day: "numeric",
 });
+const dayShortFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
 const dayLabelFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
 // en-US so the month is always three letters ("Sep", not en-GB's "Sept"); the
 // calendar's weekday labels are English too.
@@ -127,6 +133,9 @@ export const formatRunDateTime = (row: RunRow) => {
 
 // "Saturday, August 15"
 export const formatDayHeading = (day: DayKey) => dayHeadingFormat.format(parseDayKey(day));
+
+// "Sat, Aug 15, 2026": a nearest day with runs, in the day panel.
+export const formatDayShort = (day: DayKey) => dayShortFormat.format(parseDayKey(day));
 
 // "Saturday, August 15, 2026": a day cell's accessible name.
 export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey(day));
