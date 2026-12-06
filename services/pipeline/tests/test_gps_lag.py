@@ -118,7 +118,7 @@ def test_too_few_measurable_windows_gives_default_everywhere(make_run):
 def segments_for(window_lags, **cfg):
     """_segments over one hop per given lag (NaN = unmeasured), 4 GPS samples a second."""
     c = LagTrackerConfig(**cfg)
-    starts = (np.arange(len(window_lags)) * c.hop_s).astype(np.float64)    
+    starts = (np.arange(len(window_lags)) * c.hop_s).astype(np.float64)
     gps_t = np.arange(0.0, starts[-1] + c.window_s, 0.25)
     return _segments(starts, np.asarray(window_lags, dtype=float), gps_t, c)
 
