@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, Path, Query, Request, status
 from orion_backend.core.openapi import error_responses
 from orion_backend.services.pipeline_service import PipelineService
 from orion_core.models import PipelineStatus
-from orion_core.schemas.pipeline_run_schema import PipelineRunCreate, PipelineRunResponse
+from orion_core.schemas.pipeline_run_schema import (
+    PipelineRunCreate,
+    PipelineRunResponse,
+)
 
 router = APIRouter(prefix="/pipeline/runs", tags=["pipeline"])
 
@@ -35,9 +38,12 @@ async def create_pipeline_run(
     responses=error_responses(502),
 )
 async def list_pipeline_runs(
-    run_id: Annotated[str | None, Query(description="Only jobs for this Penelope run.")] = None,
+    run_id: Annotated[
+        str | None, Query(description="Only jobs for this Penelope run.")
+    ] = None,
     pipeline_status: Annotated[
-        PipelineStatus | None, Query(alias="status", description="Only jobs in this status.")
+        PipelineStatus | None,
+        Query(alias="status", description="Only jobs in this status."),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=200, description="Max jobs.")] = 50,
     service: PipelineService = Depends(get_pipeline_service),
