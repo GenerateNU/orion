@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { RunTime, TimeWindow } from "@features/dashboard/utils/time";
+import { wrapPercent } from "@features/dashboard/utils/trackmap";
 import { formatDuration } from "@utils/format";
 import type { Series } from "./series";
 import styles from "./TimeSeriesChart.module.css";
@@ -32,6 +33,10 @@ export type TimeSeriesChartProps = {
   onResetWindow?: () => void;
   // The x under the cursor (RunTime, or track %), null when it leaves the chart.
   onHoverTime?: (time: RunTime | null) => void;
+  // A second dashed line at an x set from outside (the car dragged on the track
+  // map), shown only inside the visible window. Called with a listener; returns
+  // the unsubscribe. Keep it stable: the line moves without re-rendering.
+  subscribeMarker?: (onChange: (x: number | null) => void) => () => void;
 };
 
 type ChartCallbacks = Pick<
@@ -44,17 +49,50 @@ const cssStyle = (chart: uPlot, name: string) =>
 
 const formatX = {
   time: (ms: number) => formatDuration(ms / 1000),
-  track: (percent: number) => `${Math.round(percent)}%`,
+  // Round the loop: a window through the start/finish line reads 95%…0%…5%.
+  track: (percent: number) => `${wrapPercent(Math.round(percent))}%`,
 };
+
+// Y labels round to 2 decimals. Ticks closer together than 0.01 (e.g. GPS
+// latitude/longitude across one track) get only the extra decimals that keep them
+// apart, or every label would read the same. Large values go compact (12K).
+const MAX_DECIMALS = 2;
+const COMPACT_FROM = 10_000;
 
 const formatTicks = (ticks: number[], increment: number) => {
   const largest = Math.max(...ticks.map(Math.abs));
-  const digits = largest > 0 && increment > 0 ? Math.ceil(Math.log10(largest / increment)) + 1 : 1;
-  const format = new Intl.NumberFormat(undefined, {
-    notation: "compact",
-    maximumSignificantDigits: Math.min(Math.max(digits, 1), 21),
-  });
+  if (largest >= COMPACT_FROM) {
+    const digits = increment > 0 ? Math.ceil(Math.log10(largest / increment)) + 1 : 1;
+    const compact = new Intl.NumberFormat(undefined, {
+      notation: "compact",
+      maximumSignificantDigits: Math.min(Math.max(digits, 1), 21),
+    });
+    return ticks.map((tick) => compact.format(tick));
+  }
+  // The decimals of the step between ticks (5 → 0, 2.5 → 1, 0.25 → 2, 0.0005 → 4),
+  // capped at MAX_DECIMALS while that still tells ticks apart (a step of 0.01 or
+  // more); closer ticks keep what they need.
+  const stepDecimals = (String(Number(increment.toPrecision(12))).split(".")[1] ?? "").length;
+  const decimals =
+    stepDecimals > MAX_DECIMALS && increment >= 10 ** -MAX_DECIMALS ? MAX_DECIMALS : stepDecimals;
+  const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: decimals });
   return ticks.map((tick) => format.format(tick));
+};
+
+// The y axis is as wide as its widest label (at least MIN_Y_AXIS_PX), so labels
+// like GPS longitudes are never cut off. Measured on a canvas in the axis font.
+const MIN_Y_AXIS_PX = 48;
+// uPlot's gap between the labels and the plot, plus a little room on the left.
+const Y_AXIS_PADDING_PX = 10;
+let measureContext: CanvasRenderingContext2D | null = null;
+
+const yAxisSize = (font: string) => (_chart: uPlot, values: string[] | null) => {
+  if (!values || values.length === 0) return MIN_Y_AXIS_PX;
+  measureContext ??= document.createElement("canvas").getContext("2d");
+  if (!measureContext) return MIN_Y_AXIS_PX;
+  measureContext.font = font;
+  const widest = Math.max(...values.map((value) => measureContext!.measureText(value).width));
+  return Math.max(MIN_Y_AXIS_PX, Math.ceil(widest) + Y_AXIS_PADDING_PX);
 };
 
 const selectionToWindow = (chart: uPlot): TimeWindow | null => {
@@ -67,6 +105,24 @@ const selectionToWindow = (chart: uPlot): TimeWindow | null => {
 
 const clearSelection = (chart: uPlot) => {
   chart.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+};
+
+// The marker at `x`, or hidden when `x` is null or outside the visible window.
+// On a track chart the lap is a loop: a window through the start/finish line
+// (e.g. -5% to 5%) shows 98% at -2%.
+const placeMarker = (
+  chart: uPlot,
+  el: HTMLElement | null,
+  x: number | null,
+  xAxis: "time" | "track",
+) => {
+  if (!el) return;
+  const { min, max } = chart.scales.x;
+  const candidates = x === null ? [] : xAxis === "track" ? [x, x - 100, x + 100] : [x];
+  const shown =
+    min == null || max == null ? undefined : candidates.find((c) => c >= min && c <= max);
+  el.hidden = shown === undefined;
+  if (shown !== undefined) el.style.left = `${chart.valToPos(shown, "x")}px`;
 };
 
 const applyWindow = (chart: uPlot, timeWindow: TimeWindow | null) => {
@@ -84,6 +140,7 @@ export const TimeSeriesChart = ({
   onCommitWindow,
   onResetWindow,
   onHoverTime,
+  subscribeMarker,
 }: TimeSeriesChartProps) => {
   // A track chart always spans 0–100% unless zoomed, wherever the data starts and ends.
   const shownWindow = visibleWindow ?? (xAxis === "track" ? TRACK_RANGE : null);
@@ -91,6 +148,8 @@ export const TimeSeriesChart = ({
   const chartRef = useRef<uPlot | null>(null);
   const draggingRef = useRef(false);
   const windowRef = useRef(shownWindow);
+  const markerRef = useRef<HTMLDivElement | null>(null);
+  const markerXRef = useRef<number | null>(null);
 
   const callbacksRef = useRef<ChartCallbacks>({});
   useEffect(() => {
@@ -132,7 +191,8 @@ export const TimeSeriesChart = ({
         },
         {
           // No label, no space reserved for one: callers show the unit themselves.
-          size: 48,
+          // As wide as the widest tick label, so none is cut off.
+          size: yAxisSize(axisFont),
           values: (_chart, ticks, _axisIdx, _space, increment) => formatTicks(ticks, increment),
           font: axisFont,
           stroke: (chart) => cssStyle(chart, "--data-axis"),
@@ -153,9 +213,22 @@ export const TimeSeriesChart = ({
           label,
           stroke: (chart: uPlot) => cssStyle(chart, `--data-series-${slot}`),
           width: 1.5,
+          // uPlot dots each reading when they're spread out (e.g. GPS, a few a
+          // second) and fills the dots white by default: fill them in the line's color.
+          points: { fill: (chart: uPlot) => cssStyle(chart, `--data-series-${slot}`) },
+          // Joined series (e.g. compared laps) leave gaps at each other's x values;
+          // draw through them.
+          spanGaps: true,
         })),
       ],
       hooks: {
+        // Zooming or resizing moves the marker with the plot.
+        setScale: [
+          (chart, key) => {
+            if (key === "x") placeMarker(chart, markerRef.current, markerXRef.current, xAxis);
+          },
+        ],
+        setSize: [(chart) => placeMarker(chart, markerRef.current, markerXRef.current, xAxis)],
         setSelect: [
           (chart) => {
             if (draggingRef.current) {
@@ -192,7 +265,13 @@ export const TimeSeriesChart = ({
 
     const chart = new uPlot({ ...opts, width: el.clientWidth }, dataRef.current, el);
     chartRef.current = chart;
+    const marker = document.createElement("div");
+    marker.className = styles.marker;
+    marker.hidden = true;
+    chart.over.appendChild(marker);
+    markerRef.current = marker;
     applyWindow(chart, windowRef.current);
+    placeMarker(chart, marker, markerXRef.current, xAxis);
 
     const onDown = () => {
       draggingRef.current = true;
@@ -216,8 +295,19 @@ export const TimeSeriesChart = ({
       window.removeEventListener("mouseup", onUp);
       chart.destroy();
       chartRef.current = null;
+      markerRef.current = null;
     };
-  }, [opts, height]);
+  }, [opts, height, xAxis]);
+
+  useEffect(
+    () =>
+      subscribeMarker?.((x) => {
+        markerXRef.current = x;
+        const chart = chartRef.current;
+        if (chart) placeMarker(chart, markerRef.current, x, xAxis);
+      }),
+    [subscribeMarker, xAxis],
+  );
 
   useEffect(() => {
     windowRef.current = shownWindow;

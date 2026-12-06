@@ -60,7 +60,7 @@ class LapStep(PipelineStep):
         times = df["time"]
         start_time: datetime = times.iloc[0]
         end_time: datetime = times.iloc[-1]
-        x, y = to_local_xy(df["lattitude"], df["longitude"])
+        x, y = to_local_xy(df["latitude"], df["longitude"])
         crossing_times = self._lap_boundaries(x, y, times)
         return build_lap_rows(ctx.run_id, start_time, end_time, crossing_times)
 

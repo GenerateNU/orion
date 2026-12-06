@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import numpy as np
 import pandas as pd
@@ -107,13 +107,13 @@ def drive(laps: list[dict[str, Any]], start_u: float = 0.0, end_u: float = 1.0):
 def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     time = START + pd.to_timedelta(np.arange(len(x)) * DT_S, unit="s")
-    return pd.DataFrame({"time": time, "lattitude": lat, "longitude": lon})
+    return pd.DataFrame({"time": time, "latitude": lat, "longitude": lon})
 
 
 def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     """Run the step without a database.
 
-    Returns (the frame written with `append`, or None if nothing was written;
+    Returns (the frame written to `lap_progress`, or None if nothing was written;
     the writer mock).
     """
     reader = MagicMock()
@@ -122,9 +122,13 @@ def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
     LapProgressStep(reader=reader, writer=writer).run(
         RunContext(run_id="run-1", gps_time_offset_s=0)
     )
-    if not writer.append.called:
-        return None, writer
-    return writer.append.call_args.args[1], writer
+    return written_to(writer, "lap_progress"), writer
+
+
+def written_to(writer: MagicMock, table: str) -> pd.DataFrame | None:
+    """The frame the step appended to `table`, or None if it appended none."""
+    frames = [c.args[1] for c in writer.append.call_args_list if c.args[0] == table]
+    return frames[0] if frames else None
 
 
 VARIED_LAPS = [
@@ -211,7 +215,7 @@ def test_hairpin_parallel_sections_never_swap():
 
 def test_every_point_gets_a_percentage_even_off_track_and_stopped():
     positions, laps, u = drive(VARIED_LAPS)
-    x, y = to_local_xy(positions["lattitude"], positions["longitude"])
+    x, y = to_local_xy(positions["latitude"], positions["longitude"])
     lap3 = assign_lap_ids(positions["time"], laps) == 3
     # In lap 3, ease 30 m off the track into a "pit lane" and back...
     detour = lap3 & (u > 0.02) & (u < 0.2)
@@ -220,7 +224,7 @@ def test_every_point_gets_a_percentage_even_off_track_and_stopped():
     # ...then stop on track for a while.
     stopped = np.flatnonzero(lap3 & (u > 0.3) & (u < 0.32))
     x[stopped], y[stopped] = x[stopped[0]], y[stopped[0]]
-    positions[["lattitude", "longitude"]] = np.column_stack(
+    positions[["latitude", "longitude"]] = np.column_stack(
         to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     )
     progress, _ = run_step(positions, laps)
@@ -235,10 +239,34 @@ def test_rerun_replaces_the_runs_rows():
     positions, laps, _ = drive(VARIED_LAPS[:4])
     _, writer = run_step(positions, laps)
 
-    names = [c[0] for c in writer.method_calls]
-    assert names == ["delete_for_run", "append"]
-    writer.delete_for_run.assert_called_once_with("lap_progress", "run-1")
-    assert writer.append.call_args.args[0] == "lap_progress"
+    assert writer.method_calls[:2] == [
+        call.delete_for_run("lap_progress", "run-1"),
+        call.delete_for_run("ideal_lap", "run-1"),
+    ]
+    tables = [c.args[0] for c in writer.append.call_args_list]
+    assert tables == ["lap_progress", "ideal_lap"]
+
+
+def test_writes_the_ideal_lap_it_measured_along():
+    positions, laps, _ = drive(VARIED_LAPS)
+    _, writer = run_step(positions, laps)
+    ideal = written_to(writer, "ideal_lap")
+
+    # One row a meter round the stadium, numbered from the start/finish line.
+    assert ideal is not None
+    assert len(ideal) == pytest.approx(PERIMETER_M, rel=0.02)
+    assert (ideal["run_id"] == "run-1").all()
+    assert (ideal["point"] == np.arange(len(ideal))).all()
+    # Rising from 0 to just under 100: after the last point the loop closes.
+    percent = ideal["lap_percent"].to_numpy()
+    assert percent[0] == 0.0
+    assert (np.diff(percent) > 0).all()
+    assert percent[-1] < 100.0
+    # On the track: every point within a few meters of the centerline.
+    x, y = to_local_xy(ideal["latitude"], ideal["longitude"], (ORIGIN_LAT, ORIGIN_LON))
+    cx, cy = stadium(np.linspace(0, 1, 5000, endpoint=False))
+    gaps = np.hypot(x[:, None] - cx[None, :], y[:, None] - cy[None, :]).min(axis=1)
+    assert gaps.max() < 4.0
 
 
 # ---- Runs with fewer than 3 laps -------------------------------------------
@@ -273,10 +301,15 @@ def assert_reads_0_to_100(progress: pd.DataFrame, lap_id: int):
 def test_with_two_laps_the_lap_that_drove_furthest_reads_0_to_100():
     # Lap 2 stops halfway round, so lap 1 drove furthest and is the ideal lap.
     positions, laps, _ = drive(VARIED_LAPS[:2], end_u=0.5)
-    progress, _ = run_step(positions, laps)
+    progress, writer = run_step(positions, laps)
 
     assert_every_lap_rises(progress, positions)
     assert_reads_0_to_100(progress, 1)
+    # The ideal lap is open, which the dashboard can't draw, so `ideal_lap` gets an
+    # empty frame (which `append` skips), but the run's old rows are still deleted.
+    ideal = written_to(writer, "ideal_lap")
+    assert ideal is not None and ideal.empty
+    assert writer.delete_for_run.call_count == 2
 
 
 def test_with_two_laps_a_lap_from_the_pits_reads_0_to_100():
@@ -327,14 +360,14 @@ def test_a_parked_car_reads_zero():
 def test_empty_run_writes_nothing():
     reader = MagicMock()
     reader.read_frame.return_value = pd.DataFrame(
-        columns=["time", "lattitude", "longitude"]
+        columns=["time", "latitude", "longitude"]
     )
     writer = MagicMock()
     LapProgressStep(reader=reader, writer=writer).run(
         RunContext(run_id="run-1", gps_time_offset_s=0)
     )
 
-    writer.delete_for_run.assert_called_once()
+    assert writer.delete_for_run.call_count == 2
     writer.append.assert_not_called()
 
 
@@ -346,7 +379,7 @@ def move_point(positions, index, to_u):
     x, y = stadium(np.array([to_u]))
     lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     moved = positions.copy()
-    moved.loc[index, ["lattitude", "longitude"]] = [lat[0], lon[0]]
+    moved.loc[index, ["latitude", "longitude"]] = [lat[0], lon[0]]
     return moved
 
 

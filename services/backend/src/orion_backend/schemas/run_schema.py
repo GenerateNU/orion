@@ -79,6 +79,23 @@ class RunLapSummaryResponse(BaseModel):
     )
 
 
+class LapResponse(BaseModel):
+    """One lap: from one start/finish line crossing to the next."""
+
+    lap_id: int = Field(description="Lap number within the run, from 1.", examples=[3])
+    start_time: datetime = Field(description="When the lap starts (UTC).")
+    end_time: datetime = Field(description="When the lap ends (UTC).")
+
+
+class RunLapsResponse(BaseModel):
+    """Every lap of one run, in order, as returned by `GET /runs/{run_id}/laps`."""
+
+    run_id: str = Field(description="Penelope run id.", examples=["run-123"])
+    laps: list[LapResponse] = Field(
+        description="In lap order. Empty until the lap step has run."
+    )
+
+
 # ----------------------------------------------------------------------------
 # DEPRECATED: User currently has no reason to create or update run
 # information. This is handled by pipeline

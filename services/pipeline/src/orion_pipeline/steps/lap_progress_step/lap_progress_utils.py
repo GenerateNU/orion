@@ -41,13 +41,14 @@ class IdealLap:
     `s[i]` is how far along the path point i is, from 0 at the start/finish line.
     After its last point the path returns to the first, closing the loop at
     `length_m`, except for a run with fewer than 3 laps: its ideal lap is the lap as
-    driven, ending at `length_m` (see `build_ideal_lap`).
+    driven, ending at `length_m` (see `build_ideal_lap`), and `closed` is False.
     """
 
     x: FloatArray
     y: FloatArray
     s: FloatArray
     length_m: float
+    closed: bool = True
 
 
 def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
@@ -110,7 +111,7 @@ def resample(
     length_m = float(along[-1])
     grid = np.arange(0.0, length_m, spacing_m)
     return IdealLap(
-        np.interp(grid, along, xc), np.interp(grid, along, yc), grid, length_m
+        np.interp(grid, along, xc), np.interp(grid, along, yc), grid, length_m, closed
     )
 
 

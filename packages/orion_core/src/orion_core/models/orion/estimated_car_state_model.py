@@ -15,5 +15,5 @@ class EstimatedCarState(Base):
         String, ForeignKey("runs.run_id", ondelete="CASCADE"), primary_key=True
     )
     time: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
-    lattitude: Mapped[float] = mapped_column(FLOAT)
+    latitude: Mapped[float] = mapped_column(FLOAT)
     longitude: Mapped[float] = mapped_column(FLOAT)

@@ -61,15 +61,13 @@ without anyone having to configure anything for the track.
 | --- | --- | --- |
 | `run_id` | str | Penelope run id |
 | `time` | datetime | When the car was at this position |
-| `lattitude` | float | Latitude, in degrees |
+| `latitude` | float | Latitude, in degrees |
 | `longitude` | float | Longitude, in degrees |
 
-The primary key is (`run_id`, `time`). Note the spelling: the column really
-is called **`lattitude`** (two t's). The code uses it as spelled and doesn't
-rename it.
+The primary key is (`run_id`, `time`).
 
 The step reads it with `select_estimated_positions(run_id)` in
-`orion_core/queries/orion_queries.py`: just `time`, `lattitude`, and
+`orion_core/queries/orion_queries.py`: just `time`, `latitude`, and
 `longitude` for the whole run, ordered by time.
 
 ### Output: `laps`
