@@ -83,6 +83,12 @@ class UKFRunner:
         self.first_fix: tuple[pd.Timestamp, np.ndarray] | None = None
         self.held: pd.DataFrame | None = None
         self.ticks: list[Tick] = []
+        # What _try_start has seen, so start_failure_reason() can say why the
+        # filter never started: ticks with a GPS fix, and the farthest a fix got
+        # from a first fix still recent enough to start from (None: never two
+        # fixes close enough in time).
+        self.start_fixes = 0
+        self.farthest_start_m: float | None = None
 
     def push(self, readings: pd.DataFrame) -> list[Tick]:
         """Run the filter over readings and return the finished ticks. The last
@@ -160,12 +166,30 @@ class UKFRunner:
         if self.origin is None:
             self.origin = (lat, lon)
         xy = np.array(to_local_xy(lat, lon, self.origin))
+        self.start_fixes += 1
 
         if self.first_fix is None or self._is_stale(self.first_fix[0], tick_time):
             self.first_fix = (tick_time, xy)
             return
-        if np.hypot(*(xy - self.first_fix[1])) >= self.config.min_heading_distance_m:
+        distance = float(np.hypot(*(xy - self.first_fix[1])))
+        self.farthest_start_m = max(self.farthest_start_m or 0.0, distance)
+        if distance >= self.config.min_heading_distance_m:
             self._start(tick_time, xy)
+
+    def start_failure_reason(self) -> str:
+        """Why the filter never started, for a run that gave no ticks."""
+        cfg = self.config
+        window = f"{cfg.max_heading_time.total_seconds():g} s"
+        if self.start_fixes == 0:
+            return "the GPS never got a fix (no gps_location readings)"
+        if self.farthest_start_m is None:
+            return (
+                f"GPS too sparse ({self.start_fixes} fixes, never two within {window})"
+            )
+        return (
+            f"the car never moved {cfg.min_heading_distance_m:g} m within {window} "
+            f"by GPS (at most {self.farthest_start_m:.1f} m): parked or bench run"
+        )
 
     def _is_stale(self, first_time: pd.Timestamp, tick_time: pd.Timestamp) -> bool:
         """A first fix this old can't start the filter, so parked GPS drift doesn't."""

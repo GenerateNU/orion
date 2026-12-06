@@ -41,6 +41,23 @@ def select_cleaned_readings(
     )
 
 
+def select_cleaned_readings_between(
+    run_id: str, sensors: Iterable[str], start: datetime, end: datetime
+) -> Select[datetime, str, list[float]]:
+    """One run's cleaned readings for the given sensors with `start <= time <= end`,
+    ordered by time. `cleaned_data.time` is naive UTC, so pass naive UTC bounds."""
+    return (
+        select_cleaned_readings(run_id, sensors)
+        .where(CleanedData.time >= start, CleanedData.time <= end)
+        .order_by(CleanedData.time)
+    )
+
+
+def select_run_is_cleaned(run_id: str) -> Select[bool]:
+    """Whether the clean step has written any `cleaned_data` rows for the run."""
+    return select(exists().where(CleanedData.run_id == run_id))
+
+
 def select_estimated_positions(run_id: str) -> Select[datetime, float, float]:
     """Estimated (lat, lon) for one whole run, ordered by time."""
     return (
@@ -106,17 +123,11 @@ def select_runs() -> Select[Run]:
 
 
 def select_processed_run_ids() -> Select[str]:
-    """Ids of runs with at least one whole-pipeline job that succeeded without an
-    error. Single-step jobs don't count: one step alone doesn't process a run."""
-    return (
-        select(PipelineRun.run_id)
-        .where(
-            PipelineRun.step.is_(None),
-            PipelineRun.status == PipelineStatus.SUCCEEDED,
-            PipelineRun.error.is_(None),
-        )
-        .distinct()
-    )
+    """Ids of runs that can be opened: their clean step finished with readings (it
+    sets the run's bounds last, and leaves a run with no sensor data without them).
+    A later step failing, e.g. a run whose position can't be estimated, still
+    leaves its sensor data to look at."""
+    return select(Run.run_id).where(Run.start_time.is_not(None))
 
 
 def select_processed_runs() -> Select[Run]:

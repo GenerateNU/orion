@@ -22,6 +22,31 @@
   background: var(--bg-hover);
 }
 
+/* A failed run is grayed out (still clickable, to retry it); its badge stays red. */
+.failed .runName,
+.failed .duration {
+  color: var(--text-muted);
+}
+
+.failed .time {
+  color: var(--text-disabled);
+}
+
+.failed .icon {
+  color: var(--text-disabled);
+  background: var(--bg-active);
+}
+
+/* Body/S: why the run failed, one line; the full text is in its tooltip and in the
+   selected run's details. */
+.reason {
+  overflow: hidden;
+  font: var(--type-body-s);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .icon {
   display: flex;
   align-items: center;

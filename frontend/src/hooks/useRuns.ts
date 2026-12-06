@@ -15,7 +15,8 @@ import { z } from "zod";
 const RunListSchema = z.array(RunResponseSchema);
 
 // Hook for listing runs stored in OrionDB. `{ processed: true }` limits it to runs
-// with a pipeline job that succeeded with no error.
+// that can be opened: the pipeline cleaned their sensor data, even if a later step
+// failed. A run with no sensor data isn't one.
 export const useRuns = (filters: RunListFilters = {}) => {
   const query = useQuery({
     queryKey: runKeys.list(filters),
