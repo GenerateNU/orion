@@ -14,9 +14,16 @@ from orion_core.models.orion import PipelineStatus
 # fix mode (0 = no fix) is written either way.
 GPS_LOCATION_SENSOR = "gps_location"
 GPS_MODE_SENSOR = "gps_mode"
-# The pipeline's state step starts once two GPS fixes, a few seconds apart, are
-# this far apart (UKFConfig.min_heading_distance_m in orion_pipeline).
+# The pipeline's state step starts once two GPS fixes at most MAX_START_TIME_S
+# apart are MIN_START_DISTANCE_M apart (UKFConfig.min_heading_distance_m and
+# max_heading_time in orion_pipeline). So it needs the car to go at least
+# MIN_START_SPEED_MPS while the GPS has a fix.
 MIN_START_DISTANCE_M = 10.0
+MAX_START_TIME_S = 5.0
+MIN_START_SPEED_MPS = MIN_START_DISTANCE_M / MAX_START_TIME_S
+# Cleaned wheel speed, in mph.
+SPEED_SENSOR = "vcu_speed"
+MPS_PER_MPH = 0.44704
 METERS_PER_DEGREE_LAT = 111_320.0
 # A longer silence between GPS coordinates counts as no fix. The same as the
 # track map's GAP_MS, which breaks the drawn road at gaps in the positions.
@@ -98,6 +105,15 @@ class StateService:
         )
         if gps.locations == 0:
             return "gps_no_fix" if gps.fix_modes else "no_gps"
+        top_mph = await self.repository.top_reading(run_id, SPEED_SENSOR)
+        if top_mph is not None:
+            # Too slow to start the estimate, or fast enough that it would have
+            # started had the GPS had a fix while the car was moving.
+            if top_mph * MPS_PER_MPH < MIN_START_SPEED_MPS:
+                return "car_not_moving"
+            return "gps_dropouts"
+        # Without wheel speed, GPS locations that never spread past the start
+        # distance mean a parked car.
         if _box_diagonal_m(gps) < MIN_START_DISTANCE_M:
             return "car_not_moving"
         return "gps_dropouts"

@@ -55,9 +55,10 @@ class StateDataResponse(BaseModel):
             "failed. `not_processed`: the run has no cleaned readings. `no_gps`: no "
             "GPS readings at all (the GPS wasn't logging). `gps_no_fix`: the GPS "
             "logged its fix mode but never got a fix, so it recorded no coordinates. "
-            "`car_not_moving`: every GPS location is within a few meters (parked the "
-            "whole run). `gps_dropouts`: the GPS has spread-out locations, but never "
-            "two close enough in time to start the position estimate. "
+            "`car_not_moving`: the wheel speed never reached ~4.5 mph (2 m/s), too "
+            "slow to start the position estimate; without wheel speed, every GPS "
+            "location is within 10 m. `gps_dropouts`: the car went faster than that, "
+            "but the GPS had no fix while it did, so the estimate never started. "
             "`outside_window`: the run has positions, just not between `start` and "
             "`end`."
         ),

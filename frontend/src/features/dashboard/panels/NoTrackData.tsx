@@ -9,11 +9,11 @@ const REASONS: Record<MissingReason, string> = {
   pipeline_failed: "The pipeline failed on this run. Queue it again from Runs.",
   not_processed: "This run hasn't been processed yet. Queue its pipeline from Runs.",
   no_gps: "The GPS wasn't logging on this run: no GPS readings were recorded.",
-  gps_no_fix: "The GPS was on but never got a satellite fix, so no x/y coordinates were recorded.",
+  gps_no_fix: "The GPS was on but never got a satellite fix, so no coordinates were recorded.",
   car_not_moving:
-    "The car stayed parked, so there's no track to draw.",
+    "The car stayed parked or never went faster than about 4.5 mph, too slow to start a track.",
   gps_dropouts:
-    "The GPS lost its fix too often: its coordinates are too far apart in time to draw a track.",
+    "The car drove, but the GPS kept losing its fix while it moved, so a track couldn't be started.",
   outside_window: "No positions in the selected window.",
 };
 

@@ -20,6 +20,20 @@ PARKED = GpsSummary(
     lat_range=(42.49100, 42.49104),
     lon_range=(-71.13426, -71.13424),
 )
+# ~30 m across: a parked car's GPS drifting over a long run.
+PARKED_DRIFT = GpsSummary(
+    locations=5000,
+    fix_modes=5000,
+    lat_range=(42.49100, 42.49120),
+    lon_range=(-71.13426, -71.13410),
+)
+# ~2 m across: a fix only briefly, while the car drove off without one.
+BRIEF_FIX = GpsSummary(
+    locations=5,
+    fix_modes=900,
+    lat_range=(42.491000, 42.491010),
+    lon_range=(-71.134260, -71.134250),
+)
 # ~160 m across: the car drove, but the fixes were too gappy to start the estimate.
 DROPOUTS = GpsSummary(
     locations=50,
@@ -39,6 +53,7 @@ class FakeStateRepository:
         readings=True,
         gps=NO_GPS,
         gaps=None,
+        top_mph=None,
     ):
         self.rows = list(rows)
         # (seconds of gaps, first, last) of GPS coordinates; None: no coordinates.
@@ -48,6 +63,8 @@ class FakeStateRepository:
         self.job = None if job is None else SimpleNamespace(status=job)
         self.readings = readings
         self.gps = gps
+        # Top wheel speed (mph); None: no speed readings.
+        self.top_mph = top_mph
 
     async def list_positions(self, run_id, start, end):
         return self.rows
@@ -60,6 +77,9 @@ class FakeStateRepository:
 
     async def gps_summary(self, run_id, location_sensor, mode_sensor):
         return self.gps
+
+    async def top_reading(self, run_id, sensor):
+        return self.top_mph
 
     async def reading_gaps(self, run_id, sensor, start, end, min_gap):
         self.gap_args = (start, end)
@@ -94,8 +114,15 @@ DONE = PipelineStatus.SUCCEEDED
         ({"readings": False}, "not_processed"),
         ({"job": DONE, "gps": NO_GPS}, "no_gps"),
         ({"job": DONE, "gps": NO_FIX}, "gps_no_fix"),
+        # Without wheel speed, the spread of the GPS locations decides.
         ({"job": DONE, "gps": PARKED}, "car_not_moving"),
         ({"job": DONE, "gps": DROPOUTS}, "gps_dropouts"),
+        # With it, the top speed does: under 2 m/s (~4.5 mph) can't start a track.
+        ({"job": DONE, "gps": PARKED, "top_mph": 0.0}, "car_not_moving"),
+        ({"job": DONE, "gps": PARKED_DRIFT, "top_mph": 0.3}, "car_not_moving"),
+        ({"job": DONE, "gps": DROPOUTS, "top_mph": 4.0}, "car_not_moving"),
+        ({"job": DONE, "gps": BRIEF_FIX, "top_mph": 35.0}, "gps_dropouts"),
+        ({"job": DONE, "gps": DROPOUTS, "top_mph": 35.0}, "gps_dropouts"),
     ],
 )
 def test_empty_response_says_why(repository, reason):

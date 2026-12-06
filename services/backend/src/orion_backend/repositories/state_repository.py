@@ -13,6 +13,7 @@ from orion_core.queries.orion_queries import (
     select_reading_gaps,
     select_run_has_positions,
     select_run_has_readings,
+    select_top_reading,
 )
 
 
@@ -63,6 +64,10 @@ class StateRepository:
             lat_range=(lat_lo, lat_hi) if has_box else None,
             lon_range=(lon_lo, lon_hi) if has_box else None,
         )
+
+    async def top_reading(self, run_id: str, sensor: str) -> float | None:
+        """`sensor`'s largest absolute first value for the run, or None without readings."""
+        return await self.db.scalar(select_top_reading(run_id, sensor))
 
     async def reading_gaps(
         self,

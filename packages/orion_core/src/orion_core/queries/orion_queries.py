@@ -103,6 +103,14 @@ def select_gps_summary(
     )
 
 
+def select_top_reading(run_id: str, sensor: str) -> Select[float | None]:
+    """The largest absolute first value among `sensor`'s readings for the run
+    (null without any)."""
+    return select(func.max(func.abs(CleanedData.values[1]))).where(
+        CleanedData.run_id == run_id, CleanedData.sensor == sensor
+    )
+
+
 def select_reading_gaps(
     run_id: str, sensor: str, start: datetime, end: datetime, min_gap: timedelta
 ) -> Select[float, datetime | None, datetime | None]:
