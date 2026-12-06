@@ -20,7 +20,8 @@ import { TimeSeriesChart, type ChartSeries } from "./TimeSeriesChart";
 type LapSensorChartProps = {
   name: string;
   unit: string;
-  height: number;
+  height: number | "fill";
+  wheelZoom?: boolean;
   // The picked laps (the URL's list): one line each, in the lap strip's colors.
   lapIds: readonly number[];
 };
@@ -34,7 +35,13 @@ type LapSensorChartProps = {
 // it (past 100%), the line switching to that lap's color at the line. Those
 // neighbours are always fetched, so moving the window across the line never waits
 // on a request.
-export default function LapSensorChart({ name, unit, height, lapIds }: LapSensorChartProps) {
+export default function LapSensorChart({
+  name,
+  unit,
+  height,
+  wheelZoom,
+  lapIds,
+}: LapSensorChartProps) {
   const { laps } = useLaps();
   const fetchIds = useMemo(() => (laps ? withNeighbourIds(laps, lapIds) : lapIds), [laps, lapIds]);
   const { traces, tracesIsLoading, tracesIsPlaceholderData, tracesError } = useLapSensorTraces(
@@ -97,6 +104,8 @@ export default function LapSensorChart({ name, unit, height, lapIds }: LapSensor
       height={height}
       xAxis="track"
       visibleWindow={percentWindow}
+      wheelZoom={wheelZoom}
+      onZoomWindow={(window) => (window ? commitPercentWindow(window) : resetPercentWindow())}
       onCommitWindow={commitPercentWindow}
       onResetWindow={resetPercentWindow}
       onHoverTime={setHoverPercent}

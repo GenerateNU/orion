@@ -275,6 +275,24 @@ export const useDashboardActions = () => {
       // Lap mode: the window is a stretch of the lap, in lap percent.
       commitPercentWindow: (window: TimeWindow) => setPercentWindow(window),
       resetPercentWindow: () => setPercentWindow(null),
+      // Lap mode's zoom buttons: scale the percent window about its centre; a lap or more is the whole lap.
+      zoomPercentBy: (factor: number) =>
+        navigate({
+          search: (prev: DashboardSearch): DashboardSearch => {
+            const [from, to] = prev.p ?? [0, 100];
+            const center = (from + to) / 2;
+            const half = ((to - from) * factor) / 2;
+            return {
+              ...prev,
+              p:
+                half * 2 >= 100
+                  ? undefined
+                  : canonicalPercentWindow([center - half, center + half]),
+            };
+          },
+          replace: true,
+          resetScroll: false,
+        }),
       // Switching graph tabs replaces the history entry, like a window change.
       setGraphView: (view: string) =>
         navigate({

@@ -339,28 +339,38 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
         animateFrom={cardRef}
         actions={<ZoomButtons />}
       >
-        <SensorChart name={graph.channel} unit={unit} height="fill" wheelZoom />
+        <GraphChart name={graph.channel} unit={unit} height="fill" wheelZoom />
       </Modal>
     </PlotCard>
   );
 }
 
 // The expanded chart's zoom controls. They change the shared window, so every chart follows.
+// In lap mode they zoom the lap percent window instead, as the lap charts and track map do.
 function ZoomButtons() {
-  const { zoomBy, resetWindow } = useDashboardActions();
+  const { zoomBy, resetWindow, zoomPercentBy, resetPercentWindow } = useDashboardActions();
+  const lapMode = useLapMode();
+  const percentWindow = usePercentWindow();
   const visible = useVisibleWindow();
-  const zoomed = visible !== null;
-  // Zooming out stops at the window set when the zoom started; Reset goes to the whole run.
-  const atLimit = sameWindow(visible, useZoomLimit());
+  const zoomLimit = useZoomLimit();
+  const zoomed = lapMode ? percentWindow !== null : visible !== null;
+  // Zooming out stops at the window set when the zoom started (the whole lap in lap
+  // mode); Reset goes to the whole run or lap.
+  const atLimit = lapMode ? percentWindow === null : sameWindow(visible, zoomLimit);
+  const zoom = lapMode ? zoomPercentBy : zoomBy;
   return (
     <>
-      <IconButton label="Zoom in" onClick={() => zoomBy(0.5)}>
+      <IconButton label="Zoom in" onClick={() => zoom(0.5)}>
         <ZoomIn />
       </IconButton>
-      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={atLimit}>
+      <IconButton label="Zoom out" onClick={() => zoom(2)} disabled={atLimit}>
         <ZoomOut />
       </IconButton>
-      <IconButton label="Reset zoom" onClick={() => resetWindow()} disabled={!zoomed}>
+      <IconButton
+        label="Reset zoom"
+        onClick={() => (lapMode ? resetPercentWindow() : resetWindow())}
+        disabled={!zoomed}
+      >
         <RotateCcw />
       </IconButton>
     </>
@@ -419,13 +429,30 @@ function SensorPicker({
 }
 
 // The picked laps by lap percent in lap mode, else the run over time.
-function GraphChart({ name, unit, height }: { name: string; unit: string; height: number }) {
+// The expanded view passes height="fill" and wheelZoom, so it shows the same chart as the card.
+function GraphChart({
+  name,
+  unit,
+  height,
+  wheelZoom,
+}: {
+  name: string;
+  unit: string;
+  height: number | "fill";
+  wheelZoom?: boolean;
+}) {
   const lapMode = useLapMode();
   const selectedLaps = useSelectedLaps();
   if (lapMode === undefined) return <LoadingState message="Loading sensor data…" />;
   return lapMode ? (
-    <LapSensorChart name={name} unit={unit} height={height} lapIds={selectedLaps} />
+    <LapSensorChart
+      name={name}
+      unit={unit}
+      height={height}
+      wheelZoom={wheelZoom}
+      lapIds={selectedLaps}
+    />
   ) : (
-    <SensorChart name={name} unit={unit} height={height} />
+    <SensorChart name={name} unit={unit} height={height} wheelZoom={wheelZoom} />
   );
 }
