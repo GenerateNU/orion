@@ -11,7 +11,7 @@ import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { runName } from "@utils/calendar";
+import { monthOfDay, runDate, runName, toDayKey } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
@@ -48,14 +48,22 @@ function RunDashboard() {
     time: run ? (run.run_time ?? run.start_time) : null,
   };
 
+  // Back to the calendar on this run's day with it selected (the day it was opened
+  // from); today until the run has loaded.
+  const date = runDate(nameFields);
+  const day = date ? toDayKey(date) : undefined;
+  const runsSearch = day ? { month: monthOfDay(day), day, run: runId } : {};
+
   // Figma "Top Bar" (Context=Run): the page's only header. The h1 is for screen
   // readers; the breadcrumb shows the same label, renamable once the run has loaded.
   const breadcrumb = (
     <>
       <h1 className="sr-only">{runName(nameFields)}</h1>
-      <TopBar className={styles.topBar} actions={<ShareButton />}>
+      <TopBar className={styles.topBar} logoSearch={runsSearch} actions={<ShareButton />}>
         <Breadcrumb>
-          <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
+          <BreadcrumbLink to="/runs" search={runsSearch}>
+            Runs
+          </BreadcrumbLink>
           <BreadcrumbCurrent>
             <RunTitle run={nameFields} canRename={run !== undefined} />
           </BreadcrumbCurrent>
