@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   RunLapSummaryResponseSchema,
   RunResponseSchema,
+  RunSyncResponseSchema,
   type RunLapSummaryResponse,
   type RunListFilters,
   type RunResponse,
+  type RunSyncResponse,
 } from "@schemas/run.schema";
 import axios from "@api/client";
 import { penelopeRunKeys, runDataKeys, runKeys } from "@api/queryKeys";
@@ -35,6 +37,34 @@ export const useRuns = (filters: RunListFilters = {}) => {
     runsIsLoading: query.isLoading,
     runsError: query.error,
     runsRefetch: query.refetch,
+  };
+};
+
+// Hook for copying Penelope's run list into OrionDB (POST /runs/sync), then refreshing
+// the run lists. Fails with 503 if Penelope isn't configured, or 502 if it's
+// unreachable (VPN off); the runs already in OrionDB are still listed either way.
+export const useSyncRuns = () => {
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: async (): Promise<RunSyncResponse> => {
+      const { data } = await axios.post(apiUrls.runsSync());
+
+      const result = RunSyncResponseSchema.safeParse(data);
+      if (!result.success) {
+        throw new Error(`Data validation failed: ${result.error.message}`);
+      }
+      return result.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: runKeys.all });
+    },
+  });
+
+  return {
+    syncRuns: mutation.mutate,
+    isSyncingRuns: mutation.isPending,
+    syncRunsError: mutation.error,
   };
 };
 

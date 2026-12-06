@@ -1,15 +1,19 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { RefreshCw } from "lucide-react";
 import MonthCalendar from "@components/calendar/MonthCalendar";
 import ResizeHandle from "@components/layout/ResizeHandle";
 import TopBar from "@components/layout/TopBar";
 import DayRunsPanel from "@components/runs/DayRunsPanel";
 import RunSearch from "@components/runs/RunSearch";
+import Button from "@components/ui/Button";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Notice from "@components/ui/Notice";
+import { showToast } from "@components/ui/toastStore";
 import { usePipelineMutations } from "@hooks/usePipelineRuns";
 import { useRunRows } from "@hooks/useRunRows";
+import { useSyncRuns } from "@hooks/useRuns";
 import {
   addMonths,
   groupRunsByDay,
@@ -21,6 +25,7 @@ import {
 } from "@utils/calendar";
 import { describeError } from "@utils/describeError";
 import type { RunRow } from "@utils/runRows";
+import type { RunSyncResponse } from "@schemas/run.schema";
 import type { RunsSearch } from "@utils/runsSearchParams";
 import styles from "./RunsView.module.css";
 
@@ -53,6 +58,18 @@ function storePanelWidth(width: number | null) {
   }
 }
 
+// The toast shown once a Penelope sync lands.
+function announceSync({ added, updated }: RunSyncResponse) {
+  if (added === 0 && updated === 0) {
+    showToast("success", "Runs are up to date with Penelope");
+    return;
+  }
+  const parts = [];
+  if (added > 0) parts.push(added === 1 ? "1 new run" : `${added} new runs`);
+  if (updated > 0) parts.push(updated === 1 ? "1 run updated" : `${updated} runs updated`);
+  showToast("success", `Synced from Penelope: ${parts.join(", ")}`);
+}
+
 // Figma "Runs · Calendar": every run on a month calendar. Clicking a day opens its
 // runs in a side panel; a selected run opens its dashboard. The month, day and run
 // live in the URL (utils/runsSearchParams.ts) so Back from a dashboard returns here.
@@ -61,6 +78,17 @@ export default function RunsView() {
   const navigate = useNavigate({ from: "/runs" });
   const { runRows, runRowsIsLoading, runRowsError, pipelineRunsError } = useRunRows();
   const { triggerPipeline, triggerPipelineError } = usePipelineMutations();
+  const { syncRuns, isSyncingRuns, syncRunsError } = useSyncRuns();
+
+  // Pull new Penelope runs into OrionDB each time the page opens. The list renders
+  // from OrionDB meanwhile and refreshes when the sync lands. The ref keeps
+  // StrictMode's double mount from syncing twice.
+  const hasSynced = useRef(false);
+  useEffect(() => {
+    if (hasSynced.current) return;
+    hasSynced.current = true;
+    syncRuns(undefined, { onSuccess: announceSync });
+  }, [syncRuns]);
 
   const runsByDay = useMemo(() => groupRunsByDay(runRows), [runRows]);
   const undatedCount = useMemo(() => runRows.filter((row) => !runDayKey(row)).length, [runRows]);
@@ -159,8 +187,28 @@ export default function RunsView() {
       <h1 className="sr-only">Runs</h1>
       <TopBar
         className={styles.topBar}
-        actions={<RunSearch rows={runRows} onSelect={handleSearchSelect} />}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => syncRuns(undefined, { onSuccess: announceSync })}
+              disabled={isSyncingRuns}
+              title="Copy new runs from Penelope into Orion"
+            >
+              <RefreshCw aria-hidden="true" />
+              {isSyncingRuns ? "Syncing…" : "Sync from Penelope"}
+            </Button>
+            <RunSearch rows={runRows} onSelect={handleSearchSelect} />
+          </>
+        }
       />
+
+      {syncRunsError && !isSyncingRuns && (
+        <Notice tone="warning" title="Couldn't sync runs from Penelope">
+          New runs may be missing; runs already in Orion are shown. {describeError(syncRunsError)}
+        </Notice>
+      )}
 
       {pipelineRunsError && (
         <Notice tone="warning" title="Pipeline jobs couldn't be loaded">

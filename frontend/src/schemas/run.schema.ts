@@ -27,6 +27,16 @@ export const RunLapSummaryResponseSchema = z.object({
 
 export type RunLapSummaryResponse = z.infer<typeof RunLapSummaryResponseSchema>;
 
+// Mirrors RunSyncResponse in services/backend/.../schemas/run_schema.py: the result
+// of POST /runs/sync copying Penelope's run list into OrionDB.
+export const RunSyncResponseSchema = z.object({
+  total: z.number().int(),
+  added: z.number().int(),
+  updated: z.number().int(),
+});
+
+export type RunSyncResponse = z.infer<typeof RunSyncResponseSchema>;
+
 export type RunListFilters = {
   // Only runs with a pipeline job that succeeded with no error.
   processed?: boolean;

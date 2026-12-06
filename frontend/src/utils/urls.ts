@@ -3,6 +3,7 @@ const run = (runId: string) => `/runs/${encodeURIComponent(runId)}`;
 
 export const apiUrls = {
   runs: () => "/runs",
+  runsSync: () => "/runs/sync",
   run,
   penelopeRuns: () => "/penelope/runs",
   sensors: () => "/sensors",
