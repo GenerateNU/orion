@@ -1,0 +1,43 @@
+/* The name with its rename button right after it. Always as tall as the button, so
+   swapping in the editor (or hiding the button) doesn't move the row. */
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 32px;
+}
+
+.name {
+  overflow: hidden;
+  margin: 0;
+  font: inherit;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Shown only while the name or button is hovered, or the button has keyboard focus;
+   touch screens can't hover, so there it always shows. */
+.rename {
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.title:hover .rename,
+.title:focus-within .rename {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .rename {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rename {
+    transition: none;
+  }
+}

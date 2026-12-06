@@ -39,7 +39,7 @@
   height: 20px;
 }
 
-/* The date-time and its ⓘ over the run's name (if it has one), sharing whatever
+/* The run's name and its ⓘ over its date-time (if it has a name), sharing whatever
    width the row has left. */
 .name {
   display: flex;
@@ -57,7 +57,7 @@
 }
 
 /* Data/Axis */
-.shortName {
+.time {
   overflow: hidden;
   font: var(--type-data-axis);
   color: var(--text-muted);
@@ -66,7 +66,7 @@
 }
 
 /* Heading/H4 */
-.time {
+.runName {
   overflow: hidden;
   font: var(--type-heading-h4);
   text-overflow: ellipsis;

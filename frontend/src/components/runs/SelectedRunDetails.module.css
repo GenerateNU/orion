@@ -14,59 +14,15 @@
   min-height: 36px;
 }
 
-/* The name with its rename button right after it. The button appears only while the
-   name or button is hovered, or the button has keyboard focus; touch screens can't
-   hover, so there it always shows. */
-.title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.title > :not(.heading) {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.title:hover > *,
-.title:focus-within > * {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .title > :not(.heading) {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .title > :not(.heading) {
-    transition: none;
-  }
-}
-
-/* The inline rename field in the heading's place: same font, shrinks before the
+/* The run's name (RunTitle), in Heading/H3; shrinks, with an ellipsis, before the
    Re-run button does. */
-.titleEditor {
-  display: flex;
+.title {
   flex: 0 1 auto;
-  min-width: 0;
   font: var(--type-heading-h3);
 }
 
-.header > :not(.titleEditor, .title) {
+.header > :not(.title) {
   flex-shrink: 0;
-}
-
-/* Heading/H3 */
-.heading {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--type-heading-h3);
-  color: var(--text-primary);
 }
 
 /* Three compact tiles (StatTile size="sm") sharing one row equally. */

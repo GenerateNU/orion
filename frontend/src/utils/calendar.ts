@@ -144,7 +144,7 @@ export const formatDayLabel = (day: DayKey) => dayLabelFormat.format(parseDayKey
 export const formatMonthHeading = (month: MonthKey) =>
   monthHeadingFormat.format(parseMonthKey(month));
 
-type RunNameFields = Pick<RunRow, "runId" | "name" | "time">;
+export type RunNameFields = Pick<RunRow, "runId" | "name" | "time">;
 
 // What an unnamed run is called: its start time, "Aug 15, 2026, 09:48", or
 // "Run 3adaad41" (the start of its Penelope run.id) if it has no usable time.

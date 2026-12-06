@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Pencil, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import PipelineLoader from "@components/runs/PipelineLoader";
 import RunActions from "@components/runs/RunActions";
-import RunNameEditor from "@components/runs/RunNameEditor";
+import RunTitle from "@components/runs/RunTitle";
 import Button, { ButtonLink } from "@components/ui/Button";
-import IconButton from "@components/ui/IconButton";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
-import { defaultRunName, runName } from "@utils/calendar";
+import { runName } from "@utils/calendar";
 import { formatDuration, formatLapTime } from "@utils/format";
 import type { RunRow } from "@utils/runRows";
 import styles from "./SelectedRunDetails.module.css";
@@ -28,7 +27,6 @@ type SelectedRunDetailsProps = {
 // it has data, otherwise RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
 // PipelineLoader shows below; a re-run keeps its stats and Open dashboard.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
-  const [isRenaming, setIsRenaming] = useState(false);
   const isRunning = row.status === "processing" || row.status === "queued";
 
   // When this run's job succeeds, the loader stays a moment for the car to zoom off.
@@ -60,35 +58,15 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
-        {isRenaming ? (
-          // Edits in place: the wrapper gives it the heading's font.
-          <div className={styles.titleEditor}>
-            <RunNameEditor
-              runId={row.runId}
-              name={row.name}
-              defaultName={defaultRunName(row)}
-              onDone={() => setIsRenaming(false)}
-            />
-          </div>
-        ) : (
-          <div className={styles.title}>
-            <h3
-              id="selected-run-heading"
-              className={styles.heading}
-              title={row.runId}
-              // Mouse shortcut for the Rename button beside it.
-              onDoubleClick={row.canOpen ? () => setIsRenaming(true) : undefined}
-            >
-              {runName(row)}
-            </h3>
-            {/* Names live on the OrionDB run, which exists once a job has been queued. */}
-            {row.canOpen && (
-              <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
-                <Pencil aria-hidden="true" />
-              </IconButton>
-            )}
-          </div>
-        )}
+        {/* Names live on the OrionDB run, which exists once a job has been queued. */}
+        <RunTitle
+          key={row.runId}
+          run={row}
+          canRename={row.canOpen}
+          as="h3"
+          id="selected-run-heading"
+          className={styles.title}
+        />
         {row.status === "loaded" && (
           <Button
             variant="secondary"

@@ -5,13 +5,6 @@
   padding-bottom: var(--space-4);
 }
 
-/* The run name crumb and its Rename button. */
-.crumbTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 /* Fills the space below the header: track map (40%, scaled to fit, never scrolls)
    beside the sensor charts (60%, scrolls on its own). Stacked when narrow, and the
    page scrolls instead. */

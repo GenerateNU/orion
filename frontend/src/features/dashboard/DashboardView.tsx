@@ -1,17 +1,17 @@
 import { useRef, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
-import { Maximize2, Pencil } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import Breadcrumb, { BreadcrumbCurrent, BreadcrumbLink } from "@components/layout/Breadcrumb";
 import TopBar from "@components/layout/TopBar";
-import RunNameEditor from "@components/runs/RunNameEditor";
+import RunTitle from "@components/runs/RunTitle";
 import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { defaultRunName, runName } from "@utils/calendar";
+import { runName } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
@@ -38,7 +38,6 @@ export default function DashboardView() {
 // state/useDashboard.ts and data through data/useDashboardData.ts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
-  const [isRenaming, setIsRenaming] = useState(false);
   const [trackExpanded, setTrackExpanded] = useState(false);
   const trackPanelRef = useRef<HTMLElement>(null);
 
@@ -57,33 +56,9 @@ function RunDashboard() {
       <TopBar className={styles.topBar} actions={<ShareButton />}>
         <Breadcrumb>
           <BreadcrumbLink to="/runs">Runs</BreadcrumbLink>
-          {isRenaming && run ? (
-            <BreadcrumbCurrent>
-              <RunNameEditor
-                runId={run.run_id}
-                name={run.name}
-                defaultName={defaultRunName(nameFields)}
-                onDone={() => setIsRenaming(false)}
-              />
-            </BreadcrumbCurrent>
-          ) : (
-            <span className={styles.crumbTitle}>
-              <BreadcrumbCurrent>
-                <span
-                  title={runId}
-                  // Mouse shortcut for the Rename button beside it.
-                  onDoubleClick={run ? () => setIsRenaming(true) : undefined}
-                >
-                  {runName(nameFields)}
-                </span>
-              </BreadcrumbCurrent>
-              {run && (
-                <IconButton label="Rename run" onClick={() => setIsRenaming(true)}>
-                  <Pencil aria-hidden="true" />
-                </IconButton>
-              )}
-            </span>
-          )}
+          <BreadcrumbCurrent>
+            <RunTitle run={nameFields} canRename={run !== undefined} />
+          </BreadcrumbCurrent>
         </Breadcrumb>
       </TopBar>
     </>

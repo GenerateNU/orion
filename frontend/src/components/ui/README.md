@@ -77,8 +77,9 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   `onSelectDay`, `onQueue`. Always open beside the calendar (today by default): search, the day's
   runs by time (scrolls past about four), then the selected run's `SelectedRunDetails`. A day
   without runs says so and lists the nearest earlier and later days with runs.
-- `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, date-time with
-  the full run id in an ⓘ tooltip, short run name, duration, StatusBadge. The whole row is a button.
+- `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, run name with
+  the full run id in an ⓘ tooltip, its date-time (named runs only), duration, StatusBadge. The
+  whole row is a button.
 - `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
   Re-run (loaded runs), Duration / Laps / Best lap StatTiles (`useRunLapSummary`), then Open
   dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded. While the pipeline
