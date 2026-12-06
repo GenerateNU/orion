@@ -10,9 +10,8 @@ export type DragMode = "car" | "edge";
 export type LapPath = {
   lapId: number;
   color: string;
-  // The whole lap, and the stretch inside the window (null: no window yet).
   whole: string;
-  part: string | null;
+  parts: { d: string; color: string }[] | null;
 };
 
 type PointerHandler = (e: ReactPointerEvent<SVGSVGElement>) => void;
@@ -184,10 +183,12 @@ export const TrackVisualization = memo(function TrackVisualization({
       )}
 
       {lapMode ? (
-        lapPaths.map(({ lapId, color, whole, part }) => (
+        lapPaths.map(({ lapId, color, whole, parts }) => (
           <g key={lapId} className={styles.lap} style={{ stroke: color }}>
-            <path className={cx(styles.lapLine, part !== null && styles.lapFaded)} d={whole} />
-            {part !== null && <path className={styles.lapPart} d={part} />}
+            <path className={cx(styles.lapLine, parts !== null && styles.lapFaded)} d={whole} />
+            {parts?.map((part, i) => (
+              <path key={i} className={styles.lapPart} style={{ stroke: part.color }} d={part.d} />
+            ))}
           </g>
         ))
       ) : (

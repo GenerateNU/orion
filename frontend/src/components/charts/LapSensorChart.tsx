@@ -4,8 +4,9 @@ import { useDashboardActions, usePercentWindow } from "@features/dashboard/state
 import {
   lapNeighbours,
   lapSeries,
-  loopTrace,
+  loopSegments,
   withNeighbourIds,
+  type PercentTrace,
 } from "@features/dashboard/utils/laps";
 import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
@@ -26,8 +27,9 @@ type LapSensorChartProps = {
 //
 // The lap is a loop: a window through the start/finish line (e.g. -5% to 5%) shows
 // each lap carrying on from the lap before it (before 0%) and into the lap after
-// it (past 100%). Those neighbours are always fetched, so moving the window across
-// the line never waits on a request.
+// it (past 100%), the line switching to that lap's color at the line. Those
+// neighbours are always fetched, so moving the window across the line never waits
+// on a request.
 export default function LapSensorChart({ name, unit, height, lapIds }: LapSensorChartProps) {
   const { laps } = useLaps();
   const fetchIds = useMemo(() => (laps ? withNeighbourIds(laps, lapIds) : lapIds), [laps, lapIds]);
@@ -44,20 +46,34 @@ export default function LapSensorChart({ name, unit, height, lapIds }: LapSensor
       const own = byId.get(lapId);
       if (!own || own.percent.length === 0) return [];
       const { prev, next } = laps ? lapNeighbours(laps, lapId) : { prev: null, next: null };
-      const looped = loopTrace(
+      const segments = loopSegments(
         own,
         (prev && byId.get(prev.id)) ?? null,
         (next && byId.get(next.id)) ?? null,
       );
+      // Each piece in the color of the lap it came from, not the picked lap's:
+      // past 100% it's the next lap, so it must not read as this one.
+      const piece = (
+        suffix: string,
+        pieceLapId: number,
+        trace: PercentTrace | null,
+      ): ChartSeries[] =>
+        trace
+          ? [
+              {
+                id: `${name}-lap-${lapId}${suffix}`,
+                label: `Lap ${pieceLapId}`,
+                unit,
+                time: trace.percent,
+                values: trace.values,
+                series: lapSeries(lapIds, pieceLapId),
+              },
+            ]
+          : [];
       return [
-        {
-          id: `${name}-lap-${lapId}`,
-          label: `Lap ${lapId}`,
-          unit,
-          time: looped.percent,
-          values: looped.values,
-          series: lapSeries(lapIds, lapId),
-        },
+        ...(prev ? piece("-prev", prev.id, segments.prev) : []),
+        ...piece("", lapId, segments.own),
+        ...(next ? piece("-next", next.id, segments.next) : []),
       ];
     });
   }, [traces, laps, name, unit, lapIds]);

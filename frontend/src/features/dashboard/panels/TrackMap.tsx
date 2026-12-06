@@ -262,19 +262,24 @@ export function TrackMap() {
   // Lap mode: each picked lap whole, and its stretch inside the window. A window
   // through the start/finish line carries on into the laps either side, like the
   // charts: before 0% it's the previous lap's end, past 100% the next lap's start,
-  // drawn in this lap's color.
+  // each drawn in its own lap's color (as in the charts), not this lap's.
   const lapPaths = useMemo((): LapPath[] => {
     if (!track || !lapScope || !laps) return [];
     const { lapPercent } = lapScope;
-    const partOf = (lap: Lap, window: readonly [number, number]): string => {
+    const partsOf = (lap: Lap, window: readonly [number, number]) => {
       const { prev, next } = lapNeighbours(laps, lap.id);
-      return splitLapPercentWindow(window)
-        .map((piece) => {
-          const owner = piece.lap === -1 ? prev : piece.lap === 1 ? next : lap;
-          const span = owner ? lapPercentSpan(track, owner, piece.window, lapPercent) : null;
-          return span ? windowPath(track, span[0], span[1]) : "";
-        })
-        .join("");
+      return splitLapPercentWindow(window).flatMap((piece) => {
+        const owner = piece.lap === -1 ? prev : piece.lap === 1 ? next : lap;
+        const span = owner ? lapPercentSpan(track, owner, piece.window, lapPercent) : null;
+        return owner && span
+          ? [
+              {
+                d: windowPath(track, span[0], span[1]),
+                color: seriesColor(lapSeries(selectedLaps, owner.id)),
+              },
+            ]
+          : [];
+      });
     };
     return laps
       .filter((lap) => selectedLaps.includes(lap.id))
@@ -284,7 +289,7 @@ export function TrackMap() {
           lapId: lap.id,
           color: seriesColor(lapSeries(selectedLaps, lap.id)),
           whole: windowPath(track, whole[0], whole[1]),
-          part: percentWindow ? partOf(lap, percentWindow) : null,
+          parts: percentWindow ? partsOf(lap, percentWindow) : null,
         };
       });
   }, [track, lapScope, laps, selectedLaps, percentWindow]);

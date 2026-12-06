@@ -60,28 +60,56 @@ export function withNeighbourIds(laps: readonly Lap[], lapIds: readonly number[]
 // A lap's readings by lap percent (ascending).
 export type PercentTrace = { percent: number[]; values: number[] };
 
-// A lap's readings continued round the loop: the previous lap's second half before
-// 0% (at p - 100) and the next lap's first half after 100% (at p + 100), so a
-// window through the start/finish line shows what the car did there.
-export function loopTrace(
+// A lap's readings continued round the loop, in three pieces so each can be drawn
+// in its own lap's color: the previous lap's second half before 0% (at p - 100),
+// the lap itself, and the next lap's first half after 100% (at p + 100). A window
+// through the start/finish line shows what the car did there, and whose lap it was.
+// The neighbour pieces end/start on the lap's first/last reading, so the line
+// stays joined across the line. A piece is null without that neighbour's readings.
+export type LoopSegments = {
+  prev: PercentTrace | null;
+  own: PercentTrace;
+  next: PercentTrace | null;
+};
+
+export function loopSegments(
   own: PercentTrace,
   prev: PercentTrace | null,
   next: PercentTrace | null,
-): PercentTrace {
-  const percent: number[] = [];
-  const values: number[] = [];
-  const add = (trace: PercentTrace | null, keep: (p: number) => boolean, shift: number) => {
-    if (!trace) return;
+): LoopSegments {
+  const piece = (trace: PercentTrace, keep: (p: number) => boolean, shift: number) => {
+    const out: PercentTrace = { percent: [], values: [] };
     trace.percent.forEach((p, i) => {
       if (!keep(p)) return;
-      percent.push(p + shift);
-      values.push(trace.values[i]);
+      out.percent.push(p + shift);
+      out.values.push(trace.values[i]);
     });
+    return out;
   };
-  add(prev, (p) => p >= 50, -100);
-  add(own, () => true, 0);
-  add(next, (p) => p <= 50, 100);
-  return { percent, values };
+  const first = own.percent.length > 0 ? 0 : -1;
+  const last = own.percent.length - 1;
+
+  let before: PercentTrace | null = null;
+  if (prev) {
+    before = piece(prev, (p) => p >= 50, -100);
+    if (first >= 0) {
+      before.percent.push(own.percent[first]);
+      before.values.push(own.values[first]);
+    }
+  }
+  let after: PercentTrace | null = null;
+  if (next) {
+    after = piece(next, (p) => p <= 50, 100);
+    if (last >= 0) {
+      after.percent.unshift(own.percent[last]);
+      after.values.unshift(own.values[last]);
+    }
+  }
+  return {
+    prev: before && before.percent.length > 1 ? before : null,
+    own,
+    next: after && after.percent.length > 1 ? after : null,
+  };
 }
 
 // Chart colors for picked laps: gold, blue, teal, purple, orange, pink. Skips
