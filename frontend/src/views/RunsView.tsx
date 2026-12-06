@@ -59,14 +59,7 @@ function storePanelWidth(width: number | null) {
 export default function RunsView() {
   const search = useSearch({ from: "/runs" });
   const navigate = useNavigate({ from: "/runs" });
-  const {
-    runRows,
-    runRowsIsLoading,
-    runRowsError,
-    penelopeRunsError,
-    runsError,
-    pipelineRunsError,
-  } = useRunRows();
+  const { runRows, runRowsIsLoading, runRowsError, pipelineRunsError } = useRunRows();
   const { triggerPipeline, triggerPipelineError } = usePipelineMutations();
 
   const runsByDay = useMemo(() => groupRunsByDay(runRows), [runRows]);
@@ -169,16 +162,6 @@ export default function RunsView() {
         actions={<RunSearch rows={runRows} onSelect={handleSearchSelect} />}
       />
 
-      {!runRowsError && penelopeRunsError && (
-        <Notice tone="warning" title="Penelope is unavailable">
-          Only processed runs are shown. {describeError(penelopeRunsError)}
-        </Notice>
-      )}
-      {!runRowsError && runsError && (
-        <Notice tone="warning" title="Processed runs couldn't be loaded">
-          Dashboards can't be opened. {describeError(runsError)}
-        </Notice>
-      )}
       {pipelineRunsError && (
         <Notice tone="warning" title="Pipeline jobs couldn't be loaded">
           Statuses may be out of date. {describeError(pipelineRunsError)}
