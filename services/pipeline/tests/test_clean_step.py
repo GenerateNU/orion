@@ -279,6 +279,47 @@ def test_overlapping_segments_drop_duplicate_rows(caplog):
     assert "duplicate (time, sensor)" in caplog.text
 
 
+def test_duplicates_across_pages_are_dropped(caplog):
+    """The same overlap as above, but the colliding row is on the next page: it was
+    already written, so the later page must drop its row instead of breaking the
+    primary key in a second COPY."""
+    df = rows("TPU/GPS/Location", [10.0, 15.0, 20.0], [1.0, 2.0, 3.0])
+    step = make_step(FakePenelope(df), FakeOrion())
+    step.sensor_map = dict(SENSOR_MAP)
+    step.gps_segments = [
+        Segment(T0 + 10, T0 + 15, 1.0, 2, "ok"),
+        Segment(T0 + 20, T0 + 20, 6.0, 1, "fallback"),
+    ]
+    ctx = RunContext(run_id=RUN_ID)
+    first = step.transform(df.iloc[:2], ctx)
+    second = step.transform(df.iloc[2:], ctx)
+    out = pd.concat([first, second])
+    assert [v[0] for v in out["values"]] == [1.0, 2.0]
+    assert not out.duplicated(["time", "sensor"]).any()
+    assert "duplicate (time, sensor)" in caplog.text
+
+
+def test_remembered_gps_keys_stay_bounded():
+    """Keys older than any later page can reach are forgotten."""
+    times = np.arange(0.0, 600.0, 0.25)
+    df = rows("TPU/GPS/Location", times, np.zeros(len(times)))
+    step = make_step(FakePenelope(df), FakeOrion())
+    step.sensor_map = dict(SENSOR_MAP)
+    step.gps_segments = [Segment(T0, T0 + 600, 3.0, len(times), "ok")]
+    ctx = RunContext(run_id=RUN_ID)
+    for start in range(0, len(df), 100):
+        step.transform(df.iloc[start : start + 100], ctx)
+    # Only rows corrected to within the 3 s lag of the last raw time: 3 s * 4 Hz.
+    assert len(step.recent_gps_keys) <= 13
+
+
+def test_small_pages_never_write_duplicate_keys(make_run):
+    """A run with a changing lag, cleaned in small pages, writes no repeated key."""
+    run = make_run(36, [(0, 1.0), (300, 6.0)], duration=600)
+    _, out = run_clean_step(penelope_frame(run), page_size=997)
+    assert not out.duplicated(["time", "sensor"]).any()
+
+
 def test_duplicate_gps_packets_keep_every_row(make_run):
     """Repeated GroundSpeed packets are ignored for the estimate, never dropped."""
     run = make_run(35, [(0, 2.0)], duration=600)

@@ -84,6 +84,9 @@ class CleanStep(PipelineStep):
         super().__init__(reader, writer)
         self.sensor_map: dict[str, str] = {}
         self.gps_segments: list[Segment] = []
+        # (time, sensor) of GPS rows already written that a later page's GPS rows
+        # could still be shifted onto. See `drop_duplicates`.
+        self.recent_gps_keys: set[tuple[pd.Timestamp, str]] = set()
         # Earliest and latest cleaned reading time across every page written.
         self.start_time: datetime | None = None
         self.end_time: datetime | None = None
@@ -98,6 +101,7 @@ class CleanStep(PipelineStep):
             raise ValueError("sensor_sources is empty; nothing to clean")
         self.gps_segments = self.estimate_gps_lag(ctx)
         super().prepare(ctx)
+        self.recent_gps_keys = set()
         self.start_time = None
         self.end_time = None
 
@@ -124,25 +128,50 @@ class CleanStep(PipelineStep):
 
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
         cleaned = map_sensor_names(df, self.sensor_map, ctx.run_id)
+        shifted = df["raw_tag"].isin(lagged_raw_tags())
         # GPS rows are stamped late: move them back by the run's tracked lag.
-        corrected = correct_gps_time(
-            cleaned,
-            df["raw_tag"].isin(lagged_raw_tags()),
-            self.gps_segments,
+        corrected = correct_gps_time(cleaned, shifted, self.gps_segments)
+        return self.drop_duplicates(corrected, shifted, df["time"].max(), ctx)
+
+    def drop_duplicates(
+        self,
+        corrected: pd.DataFrame,
+        shifted: pd.Series,
+        page_raw_end: pd.Timestamp,
+        ctx: RunContext,
+    ) -> pd.DataFrame:
+        """Drop rows whose (time, sensor) is already in this page or an earlier one.
+
+        Each segment gets one constant lag, so where a later segment's lag is bigger
+        its rows move back over the previous segment's, and two rows of one sensor
+        can land on the same corrected time. cleaned_data's primary key rejects that,
+        and each page is its own COPY, so a duplicate across pages would fail the
+        step halfway through the run. The first row written at a time is kept.
+
+        Only GPS rows move, so only their keys are remembered across pages, and only
+        while a later page could still reach them: later rows are stamped at or
+        after this page's last raw time, so their corrected time is at least that
+        minus the run's largest lag.
+        """
+        keys = pd.Series(
+            list(zip(corrected["time"], corrected["sensor"], strict=True)),
+            index=corrected.index,
         )
-        # Each segment gets one constant lag, so where a later segment's lag is bigger
-        # its rows can move back over the previous segment's, and two rows of one
-        # sensor can land on the same corrected time, which cleaned_data's primary
-        # key rejects. Only catches duplicates within this page.
-        dup = corrected.duplicated(["time", "sensor"])
+        dup = keys.duplicated() | keys.isin(self.recent_gps_keys)
         if dup.any():
             logger.warning(
                 "run %s: dropped %d row(s) with duplicate (time, sensor) after GPS correction",
                 ctx.run_id,
                 int(dup.sum()),
             )
-            corrected = corrected[~dup]
-        return corrected
+
+        self.recent_gps_keys.update(keys[shifted & ~dup])
+        if self.gps_segments and pd.notna(page_raw_end):
+            reach = page_raw_end - pd.Timedelta(
+                seconds=max(seg.lag_s for seg in self.gps_segments)
+            )
+            self.recent_gps_keys = {k for k in self.recent_gps_keys if k[0] >= reach}
+        return corrected[~dup]
 
     def write(self, df: pd.DataFrame, ctx: RunContext) -> None:
         """Writes the page and widens the run's time bounds to cover it.
