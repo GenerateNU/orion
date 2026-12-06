@@ -1,30 +1,54 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Layers, Maximize2, MoreHorizontal, Plus, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import Button from "@components/ui/Button";
 import EmptyState from "@components/ui/EmptyState";
-import Menu from "@components/ui/Menu";
+import LoadingState from "@components/ui/LoadingState";
+import Notice from "@components/ui/Notice";
+import IconButton from "@components/ui/IconButton";
+import Menu, { MenuItem, MenuSeparator } from "@components/ui/Menu";
+import Modal from "@components/ui/Modal";
+import Select from "@components/ui/Select";
 import { useSensors } from "@hooks/useSensors";
-import {
-  useGraphViews,
-  type Graph,
-  type GraphLayout,
-  type GraphTab,
-} from "@features/dashboard/state/graphViews";
+import { useLapMode } from "@features/dashboard/data/useDashboardData";
+import { useGraphViews } from "@features/dashboard/state/graphViews";
+import { useGraphTabsSync } from "@features/dashboard/state/useGraphTabsSync";
+import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
 import {
   useDashboardActions,
   useGraphView,
+  usePercentWindow,
+  useSelectedLaps,
   useVisibleWindow,
+  useZoomLimit,
 } from "@features/dashboard/state/useDashboard";
+import { sameWindow } from "@features/dashboard/utils/time";
 import { cx } from "@utils/classNames";
+import { describeError } from "@utils/describeError";
 import styles from "./SensorChartPanel.module.css";
+import PlotCard from "./PlotCard";
+import LapSensorChart from "./LapSensorChart";
 import SensorChart from "./SensorChart";
 
-// The right pane: tabs of graph cards (state/graphViews.ts), each a channel over
-// time. The active tab is ?view= when that names a tab, else the saved one.
+// The right pane: tabs of graphs (state/graphViews.ts), each a channel over time in
+// its own Figma "Plot Card". The active tab is ?view= when that names a tab, else the saved one.
 // Tabs work like a browser's: hover for ×, middle-click closes, double-click renames.
-export default function SensorChartsPanel({ height = 260 }: { height?: number }) {
+// The tabs are shared by the team, loaded from and saved to the backend.
+const LAYOUT_OPTIONS = [
+  { value: "1", label: "1 column" },
+  { value: "2", label: "2 columns" },
+];
+
+// 176px of chart makes Figma's 240px card (header, gap and padding included).
+export default function SensorChartsPanel({ height = 176 }: { height?: number }) {
+  const { isLoading, loadError, saveError } = useGraphTabsSync();
   const views = useGraphViews();
   const view = useGraphView();
-  const { setGraphView, resetWindow } = useDashboardActions();
+  const { setGraphView, resetWindow, resetPercentWindow } = useDashboardActions();
   const visibleWindow = useVisibleWindow();
+  const percentWindow = usePercentWindow();
+  // Lap mode zooms in lap percent instead of time.
+  const lapMode = useLapMode();
+  const zoomed = lapMode ? percentWindow : visibleWindow;
   const { sensors, sensorsError } = useSensors();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -34,6 +58,14 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
     tabs.find((tab) => tab.id === view) ??
     tabs.find((tab) => tab.id === views.activeTabId) ??
     tabs[0];
+
+  // Point ?view= at the tab on screen when it's missing or stale, so the URL (and
+  // a shared link) always names it.
+  useEffect(() => {
+    if (!isLoading && active.id !== view) setGraphView(active.id);
+  }, [isLoading, active.id, view, setGraphView]);
+
+  if (isLoading) return <LoadingState message="Loading graph tabs…" />;
 
   const selectTab = (tabId: string) => {
     views.setActiveTab(tabId);
@@ -100,55 +132,74 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
               </button>
             </div>
           ))}
-          <button
-            type="button"
+          <IconButton
+            label="New tab"
             className={styles.newTab}
-            aria-label="New tab"
-            title="New tab"
             onClick={() => thenFollow(views.addTab)}
           >
-            +
-          </button>
+            <Plus />
+          </IconButton>
         </div>
 
         <div className={styles.tools}>
-          {visibleWindow && (
-            <button type="button" className={styles.textButton} onClick={() => resetWindow()}>
+          {zoomed && (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => (lapMode ? resetPercentWindow() : resetWindow())}
+            >
               Reset zoom
             </button>
           )}
-          <select
+          <Select
             className={styles.select}
             aria-label="Graph layout"
-            value={active.layout}
-            onChange={(e) => views.setLayout(active.id, Number(e.target.value) as GraphLayout)}
-          >
-            <option value={1}>1 column</option>
-            <option value={2}>2 columns</option>
-          </select>
-          <Menu
-            label="Tab options"
-            items={[
-              { label: "Rename tab", onSelect: () => setRenamingId(active.id) },
-              {
-                label: "Duplicate tab",
-                onSelect: () => thenFollow(() => views.duplicateTab(active.id)),
-              },
-              {
-                label: "Group by sensor",
-                onSelect: () => thenFollow(views.groupBySensor),
-                disabled: !tabs.some((tab) => tab.graphs.length > 0),
-              },
-              {
-                label: "Delete tab",
-                onSelect: () => closeTab(active.id),
-                danger: true,
-                separated: true,
-              },
-            ]}
+            size="sm"
+            options={LAYOUT_OPTIONS}
+            value={String(active.layout)}
+            onValueChange={(value) => views.setLayout(active.id, Number(value) as GraphLayout)}
           />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => thenFollow(views.groupBySensor)}
+            disabled={!tabs.some((tab) => tab.graphs.length > 0)}
+          >
+            <Layers aria-hidden="true" /> Group by sensor
+          </Button>
+          <Menu
+            trigger={
+              <IconButton label="Tab options">
+                <MoreHorizontal />
+              </IconButton>
+            }
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <MenuItem onSelect={() => setRenamingId(active.id)}>Rename tab</MenuItem>
+            <MenuItem onSelect={() => thenFollow(() => views.duplicateTab(active.id))}>
+              Duplicate tab
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem danger onSelect={() => closeTab(active.id)}>
+              Delete tab
+            </MenuItem>
+          </Menu>
         </div>
       </header>
+
+      {(loadError || saveError) && (
+        <div className={styles.notices}>
+          {loadError && (
+            <Notice tone="warning">
+              Graph tabs couldn't be loaded, so changes here won't be saved.{" "}
+              {describeError(loadError)}
+            </Notice>
+          )}
+          {saveError && (
+            <Notice tone="error">Graph tabs couldn't be saved. {describeError(saveError)}</Notice>
+          )}
+        </div>
+      )}
 
       {/* The only part that scrolls: the tab bar above stays put. */}
       <div className={styles.body}>
@@ -181,14 +232,9 @@ export default function SensorChartsPanel({ height = 260 }: { height?: number })
                 onCancel={() => setAdding(false)}
               />
             ) : (
-              <button
-                type="button"
-                className={styles.addButton}
-                onClick={() => setAdding(true)}
-                disabled={!sensors}
-              >
-                + Add graph
-              </button>
+              <Button variant="ghost" size="sm" onClick={() => setAdding(true)} disabled={!sensors}>
+                <Plus aria-hidden="true" /> Add graph to {active.name}
+              </Button>
             )}
             {sensorsError && (
               <p className={styles.hint}>Can't load the channel list. Is Penelope reachable?</p>
@@ -210,15 +256,19 @@ type GraphCardProps = {
   height: number;
 };
 
-// One channel over time. Click the title to change the channel; ⋯ for the rest.
+// One channel over time in a Plot Card. Click the title to change the channel; ⋯
+// for the rest.
 function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCardProps) {
   const [editing, setEditing] = useState(false);
   const actions = useGraphViews.getState();
+  const [expanded, setExpanded] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
 
   return (
-    <article className={styles.card}>
-      <header className={styles.cardHeader}>
-        {editing ? (
+    <PlotCard
+      ref={cardRef}
+      title={
+        editing ? (
           <SensorPicker
             value={graph.channel}
             options={options}
@@ -238,34 +288,82 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
             onClick={() => setEditing(true)}
           >
             {graph.channel}
-            {unit && <span className={styles.unit}>{unit}</span>}
           </button>
-        )}
-        <Menu
-          label={`Options for ${graph.channel}`}
-          items={[
-            { label: "Change channel", onSelect: () => setEditing(true) },
-            { label: "Duplicate graph", onSelect: () => actions.duplicateGraph(graph.id) },
-            ...otherTabs.map((tab, index) => ({
-              label: `Move to ${tab.name}`,
-              onSelect: () => actions.moveGraph(graph.id, tab.id),
-              separated: index === 0,
-            })),
-            {
-              label: "Remove graph",
-              onSelect: () => actions.removeGraph(graph.id),
-              danger: true,
-              separated: true,
-            },
-          ]}
-        />
-      </header>
+        )
+      }
+      unit={editing ? undefined : unit}
+      actions={
+        <>
+          <IconButton
+            label="Expand"
+            className={styles.expandButton}
+            onClick={() => setExpanded(true)}
+            disabled={missing}
+          >
+            <Maximize2 />
+          </IconButton>
+          <Menu
+            trigger={
+              <IconButton label={`Options for ${graph.channel}`}>
+                <MoreHorizontal />
+              </IconButton>
+            }
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <MenuItem onSelect={() => setEditing(true)}>Change channel</MenuItem>
+            <MenuItem onSelect={() => actions.duplicateGraph(graph.id)}>Duplicate graph</MenuItem>
+            {otherTabs.length > 0 && <MenuSeparator />}
+            {otherTabs.map((tab) => (
+              <MenuItem key={tab.id} onSelect={() => actions.moveGraph(graph.id, tab.id)}>
+                Move to {tab.name}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuItem danger onSelect={() => actions.removeGraph(graph.id)}>
+              Remove graph
+            </MenuItem>
+          </Menu>
+        </>
+      }
+    >
       {missing ? (
         <EmptyState message={`Channel "${graph.channel}" isn't available. Pick another.`} />
       ) : (
-        <SensorChart name={graph.channel} unit={unit} height={height} />
+        <GraphChart name={graph.channel} unit={unit} height={height} />
       )}
-    </article>
+      <Modal
+        title={unit ? `${graph.channel} (${unit})` : graph.channel}
+        size="expanded"
+        open={expanded}
+        onOpenChange={setExpanded}
+        animateFrom={cardRef}
+        actions={<ZoomButtons />}
+      >
+        <SensorChart name={graph.channel} unit={unit} height="fill" wheelZoom />
+      </Modal>
+    </PlotCard>
+  );
+}
+
+// The expanded chart's zoom controls. They change the shared window, so every chart follows.
+function ZoomButtons() {
+  const { zoomBy, resetWindow } = useDashboardActions();
+  const visible = useVisibleWindow();
+  const zoomed = visible !== null;
+  // Zooming out stops at the window set when the zoom started; Reset goes to the whole run.
+  const atLimit = sameWindow(visible, useZoomLimit());
+  return (
+    <>
+      <IconButton label="Zoom in" onClick={() => zoomBy(0.5)}>
+        <ZoomIn />
+      </IconButton>
+      <IconButton label="Zoom out" onClick={() => zoomBy(2)} disabled={atLimit}>
+        <ZoomOut />
+      </IconButton>
+      <IconButton label="Reset zoom" onClick={() => resetWindow()} disabled={!zoomed}>
+        <RotateCcw />
+      </IconButton>
+    </>
   );
 }
 
@@ -317,5 +415,17 @@ function SensorPicker({
         ))}
       </datalist>
     </>
+  );
+}
+
+// The picked laps by lap percent in lap mode, else the run over time.
+function GraphChart({ name, unit, height }: { name: string; unit: string; height: number }) {
+  const lapMode = useLapMode();
+  const selectedLaps = useSelectedLaps();
+  if (lapMode === undefined) return <LoadingState message="Loading sensor data…" />;
+  return lapMode ? (
+    <LapSensorChart name={name} unit={unit} height={height} lapIds={selectedLaps} />
+  ) : (
+    <SensorChart name={name} unit={unit} height={height} />
   );
 }

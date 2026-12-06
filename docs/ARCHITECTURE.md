@@ -117,7 +117,7 @@ erDiagram
     estimated_car_state {
         string run_id PK
         timestamp time PK
-        float lattitude
+        float latitude
         float longitude
     }
 ```
@@ -220,7 +220,8 @@ for page in extract(ctx):
 
 Steps register themselves with `@register_step` and are imported in
 `steps/__init__.py`. `PipelineRunner.run_all` runs them in topological order of
-`depends_on` (`graphlib.TopologicalSorter`). Each step gets a `RunContext`
+`depends_on` (`graphlib.TopologicalSorter`); `run_from` runs one step and every
+step after it in that order. Each step gets a `RunContext`
 (the `run_id` plus per-run config such as `gps_time_offset_s`) instead of a bare
 id, so new per-run settings don't change every step's signature.
 
@@ -262,7 +263,7 @@ are stored in the units listed in the catalog.
 Input: `cleaned_data`, where every sensor reports at its own irregular rate.
 Output: `estimated_car_state`, the car's state on a uniform time grid (the target
 is 100 Hz), one row per timestep. The table currently has only position
-(`lattitude`, `longitude`). More state columns will be added as the estimator
+(`latitude`, `longitude`). More state columns will be added as the estimator
 produces them.
 
 The chosen method is an Unscented Kalman Filter with Unscented RTS smoothing,
@@ -360,9 +361,6 @@ How the dashboard handles data:
 
 Things that are missing or behave in surprising ways in the current code:
 
-- **Only the clean step exists.** State estimation, lap detection and metrics
-  are not built. `PipelineRunner.run_step` and `run_from` raise
-  `NotImplementedError`, so every job runs every step.
 - **`runs.start_time` / `end_time` are never written.** The model and API docs
   say the clean step fills them, but it doesn't, so they stay `NULL` and
   `duration_s` is always `null`.
@@ -377,6 +375,5 @@ Things that are missing or behave in surprising ways in the current code:
   new runs and queue them automatically.
 - **No downsampling** on `/state` or `/sensors/data`. A whole-run request at
   100 Hz returns every row.
-- **The column name is misspelled:** `estimated_car_state.lattitude`.
 - **No tests yet.** `services/*/tests/` are empty, and CI runs lint, format,
   docstring and type checks only.

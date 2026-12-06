@@ -1,3 +1,10 @@
+/* Figma "Top Bar" (Context=Run), placed like the Runs page's: 16px higher than
+   .main's top padding would put it, with more room above its bottom border. */
+.topBar {
+  margin-top: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-4);
+}
+
 /* Fills the space below the header: track map (40%, scaled to fit, never scrolls)
    beside the sensor charts (60%, scrolls on its own). Stacked when narrow, and the
    page scrolls instead. */
@@ -7,6 +14,18 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--space-4);
+}
+
+/* The lap strip above the track map; the map takes the rest of the height. */
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.track {
+  flex: 1;
 }
 
 .panel {
@@ -28,9 +47,13 @@
   gap: var(--space-2);
 }
 
-/* Doesn't scroll itself: the graph tabs stay at its top and the graphs scroll
-   inside it (SensorChartPanel). */
+/* No card of its own (Figma "Right · Graphs"): each graph is a Plot Card. Doesn't
+   scroll itself: the graph tabs stay at its top and the graphs scroll inside it
+   (SensorChartPanel). */
 .right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -56,6 +79,11 @@
 }
 
 .panelHeading {
-  font-size: 14px;
-  font-weight: 600;
+  font: var(--type-heading-h4);
+}
+
+.panelActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }

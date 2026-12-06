@@ -3,16 +3,18 @@ import logging
 from orion_core.db.engines import make_sync_engine
 from orion_core.settings import Settings
 from orion_pipeline import steps  # noqa: F401  (importing registers every step)
+from orion_pipeline.clients.base_client import BaseClient
 from orion_pipeline.clients.oriondb_client import OrionDBClient
 from orion_pipeline.clients.penelope_client import PenelopeClient
 from orion_pipeline.runner.run_context import RunContext
+from orion_pipeline.steps.base_step import PipelineStep
 from orion_pipeline.steps.step_registry import ordered_steps
 
 logger = logging.getLogger(__name__)
 
 
 class PipelineRunner:
-    """Runs every registered step for one run_id, in dependency order."""
+    """Runs the registered steps for one run_id, in dependency order."""
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -29,35 +31,28 @@ class PipelineRunner:
             else None
         )
 
-    # Runs each step in order
-    def run_all(self, run_id: str) -> None:
+    def run(self, run_id: str, start_step: str | None = None) -> None:
+        """Run every step, or `start_step` and every step after it."""
+        order = ordered_steps()
+        if start_step is not None:
+            order = order[[s.name for s in order].index(start_step) :]
         ctx = RunContext(
-            run_id=run_id,
-            gps_time_offset_s=self.settings.gps_time_offset_s,
-            lap_hitbox_radius_m=self.settings.lap_hitbox_radius_m,
-            lap_min_revisit_time_s=self.settings.lap_min_revisit_time_s,
-            lap_min_revisit_distance_m=self.settings.lap_min_revisit_distance_m,
-            lap_gate_search_sample_every=self.settings.lap_gate_search_sample_every,
-            lap_gate_half_width_m=self.settings.lap_gate_half_width_m,
-            lap_min_lap_time_s=self.settings.lap_min_lap_time_s,
+            run_id=run_id, gps_time_offset_s=self.settings.gps_time_offset_s
         )
-        for step_cls in ordered_steps():
-            # TODO: Switch ownership of DB to be in the step implementation directly.
-            reader = (
-                self.penelope if step_cls.reads_from == "penelope" else self.oriondb
+        for step_cls in order:
+            self._run(step_cls, ctx)
+
+    def _run(self, step_cls: type[PipelineStep], ctx: RunContext) -> None:
+        logger.info("run %s: %s", ctx.run_id, step_cls.name)
+        step_cls(reader=self._reader_for(step_cls), writer=self.oriondb).run(ctx)
+
+    def _reader_for(self, step_cls: type[PipelineStep]) -> BaseClient:
+        # TODO: Switch ownership of DB to be in the step implementation directly.
+        if step_cls.reads_from == "oriondb":
+            return self.oriondb
+        if self.penelope is None:
+            raise RuntimeError(
+                f"{step_cls.name} reads from Penelope, "
+                "but PENELOPE_DATABASE_URL is not set"
             )
-            if reader is None:
-                raise RuntimeError(
-                    f"{step_cls.name} reads from Penelope, "
-                    "but PENELOPE_DATABASE_URL is not set"
-                )
-            logger.info("run %s: %s", run_id, step_cls.name)
-            step_cls(reader=reader, writer=self.oriondb).run(ctx)
-
-    # Runs single specific step
-    def run_step(self, run_id: str, step: str) -> None:
-        raise NotImplementedError
-
-    # Runs remaining steps starting from pipeline stage.
-    def run_from(self, run_id: str, start_step: str) -> None:
-        raise NotImplementedError
+        return self.penelope

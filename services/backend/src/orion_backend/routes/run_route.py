@@ -7,7 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from orion_backend.core.database import get_optional_penelope_db, get_orion_db
 from orion_backend.core.openapi import error_responses
-from orion_backend.schemas.run_schema import RunResponse, RunSyncResponse
+from orion_backend.schemas.ideal_lap_schema import IdealLapResponse
+from orion_backend.schemas.run_schema import (
+    RunLapsResponse,
+    RunLapSummaryResponse,
+    RunResponse,
+    RunSyncResponse
+)
+from orion_backend.services.ideal_lap_service import IdealLapService
 from orion_backend.services.run_service import RunService
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -60,6 +67,57 @@ async def get_run(
 ) -> RunResponse:
     """One run by id. 404 if OrionDB has never seen it."""
     return await service.get_run(run_id)
+
+
+@router.get(
+    "/{run_id}/laps",
+    response_model=RunLapsResponse,
+    summary="List a run's laps",
+    responses=error_responses(404),
+)
+async def list_run_laps(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: RunService = Depends(get_run_service),
+) -> RunLapsResponse:
+    """Every lap of the run with its start and end time, from OrionDB `laps`. Empty
+    until the lap step has run. 404 if OrionDB has never seen the run."""
+    return await service.get_laps(run_id)
+
+
+@router.get(
+    "/{run_id}/laps/summary",
+    response_model=RunLapSummaryResponse,
+    summary="Get a run's lap summary",
+    responses=error_responses(404),
+)
+async def get_run_lap_summary(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: RunService = Depends(get_run_service),
+) -> RunLapSummaryResponse:
+    """How many laps the run has and which was fastest, from OrionDB `laps`. A run the
+    lap step hasn't processed comes back with `lap_count: 0`. 404 if OrionDB has never
+    seen the run."""
+    return await service.get_lap_summary(run_id)
+
+
+def get_ideal_lap_service(db: AsyncSession = Depends(get_orion_db)) -> IdealLapService:
+    return IdealLapService(db)
+
+
+@router.get(
+    "/{run_id}/ideal-lap",
+    response_model=IdealLapResponse,
+    summary="Get a run's ideal lap",
+    responses=error_responses(404),
+)
+async def get_ideal_lap(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    service: IdealLapService = Depends(get_ideal_lap_service),
+) -> IdealLapResponse:
+    """The line every lap percent is measured along (docs/lap_progress.md), from
+    OrionDB `ideal_lap`, written by the lap progress step. 404 if the run has none:
+    unknown, not processed by the lap progress step, or fewer than 3 laps."""
+    return await service.get_ideal_lap(run_id)
 
 
 @router.delete(

@@ -69,6 +69,45 @@ class RunSyncResponse(BaseModel):
     updated: int = Field(
         description="Runs already in OrionDB whose `run_time` was set or changed.",
         examples=[1],
+class RunLapSummaryResponse(BaseModel):
+    """A run's lap count and fastest lap, from OrionDB `laps`, as returned by
+    `GET /runs/{run_id}/laps/summary`."""
+
+    run_id: str = Field(description="Penelope run id.", examples=["run-123"])
+    lap_count: int = Field(
+        description="Laps the lap step detected. `0` until it has run.",
+        examples=[15],
+    )
+    best_lap_id: int | None = Field(
+        description=(
+            "`lap_id` of the fastest lap (the earliest on a tie). `null` when there "
+            "are no laps."
+        ),
+        examples=[3],
+    )
+    best_lap_time_s: float | None = Field(
+        description=(
+            "The fastest lap's `end_time - start_time` in seconds. `null` when there "
+            "are no laps."
+        ),
+        examples=[39.93],
+    )
+
+
+class LapResponse(BaseModel):
+    """One lap: from one start/finish line crossing to the next."""
+
+    lap_id: int = Field(description="Lap number within the run, from 1.", examples=[3])
+    start_time: datetime = Field(description="When the lap starts (UTC).")
+    end_time: datetime = Field(description="When the lap ends (UTC).")
+
+
+class RunLapsResponse(BaseModel):
+    """Every lap of one run, in order, as returned by `GET /runs/{run_id}/laps`."""
+
+    run_id: str = Field(description="Penelope run id.", examples=["run-123"])
+    laps: list[LapResponse] = Field(
+        description="In lap order. Empty until the lap step has run."
     )
 
 

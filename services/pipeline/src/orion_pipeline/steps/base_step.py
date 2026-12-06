@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 import pandas as pd
+from sqlalchemy import Select
 
 from orion_pipeline.clients.base_client import BaseClient
 from orion_pipeline.clients.oriondb_client import OrionDBClient
@@ -10,16 +11,9 @@ from orion_pipeline.runner.run_context import RunContext
 
 
 class PipelineStep(ABC):
-    """One unit of pipeline work: extract → transform → write, one page at a time.
+    """One unit of work: extract → transform → write, page by page.
 
-    Steps never pass DataFrames to each other. Each one writes its output
-    table to OrionDB, and the next step reads it back from there. That way
-    any step can be re-run on its own.
-
-    Runs are too big to hold in memory, so `extract` yields pages, and `run`
-    transforms and writes each page before the next one is extracted. The
-    step owns the query and the pagination key; the client owns the
-    connection and the page size, and walks the query page by page.
+    Steps only talk through OrionDB tables, so any step can be re-run alone.
     """
 
     name: ClassVar[str]
@@ -37,25 +31,28 @@ class PipelineStep(ABC):
 
     @abstractmethod
     def extract(self, ctx: RunContext) -> Iterator[pd.DataFrame]:
-        """Return the input as pages, usually the reader's page iterator built
-        with `self.pagination_key`. Steps that page some
-        other way (time windows, multiple sources) can write their own generator."""
+        """Yield the step's input one page at a time."""
 
     @abstractmethod
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
         """Pure pandas, no I/O. This is the part to unit test."""
 
     def prepare(self, ctx: RunContext) -> None:
-        """Runs once before the first page. Clears the run's old output so a
-        re-run replaces it. Override if the step writes to multiple tables."""
+        """Clear the run's old output so a re-run replaces it."""
         self.writer.delete_for_run(self.output_table, ctx.run_id)
 
     def write(self, df: pd.DataFrame, ctx: RunContext) -> None:
-        """Writes one transformed page. Override if the step writes to multiple tables."""
+        """Write one transformed page."""
         self.writer.append(self.output_table, df)
 
     def run(self, ctx: RunContext) -> None:
-        """Runs the step in Prepare -> Transform -> Write order."""
+        """Prepare, then transform and write each extracted page."""
         self.prepare(ctx)
         for page in self.extract(ctx):
             self.write(self.transform(page, ctx), ctx)
+
+    def _read_whole_run(self, stmt: Select[*tuple[Any, ...]]) -> Iterator[pd.DataFrame]:
+        """Yield `stmt`'s rows as a single page, or nothing if there are none."""
+        df = self.reader.read_frame(stmt)
+        if not df.empty:
+            yield df
