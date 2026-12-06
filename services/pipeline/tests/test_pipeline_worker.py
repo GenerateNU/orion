@@ -14,8 +14,14 @@ class FakeQueue:
     def __init__(self, job: PipelineRun):
         self.jobs = [job]
         self.finished: list[int] = []
+        self.calls: list[str] = []
+
+    def fail_orphaned(self) -> int:
+        self.calls.append("fail_orphaned")
+        return 0
 
     def claim_next(self) -> PipelineRun:
+        self.calls.append("claim_next")
         if not self.jobs:
             raise StopWorker
         return self.jobs.pop()
@@ -50,3 +56,11 @@ def test_job_with_a_step_runs_from_that_step():
 
 def test_job_without_a_step_runs_the_whole_pipeline():
     assert run_one_job(None) == [("run-1", None)]
+
+
+def test_worker_fails_orphaned_jobs_before_claiming():
+    queue = FakeQueue(PipelineRun(id=1, run_id="run-1", step=None))
+    with pytest.raises(StopWorker):
+        PipelineWorker(queue, FakeRunner()).run_forever()  # type: ignore[arg-type]
+    assert queue.calls[:2] == ["fail_orphaned", "claim_next"]
+    assert queue.calls.count("fail_orphaned") == 1

@@ -6,7 +6,7 @@ import type {
   SensorDataResponse,
   SensorSeries,
 } from "@schemas/sensor.schema";
-import type { StateDataResponse } from "@schemas/state.schema";
+import type { MissingReason, StateDataResponse } from "@schemas/state.schema";
 import { useMetrics } from "@hooks/useMetrics";
 import { useIdealLap } from "@hooks/useIdealLap";
 import { useLapSensorData, useSensorData } from "@hooks/useSensors";
@@ -128,6 +128,11 @@ export type RunPositions = {
   // Lap percent (0-100) of each position, same length as `time`; null off track
   // or when the run has no lap percents.
   lapPercent: (number | null)[];
+  // Why `positions` is empty (the pipeline failed, the car never moved, ...);
+  // null when it isn't.
+  missingReason: MissingReason | null;
+  // Seconds of the scope's window with no GPS fix (StateDataResponse.gps_no_fix_s).
+  gpsNoFixS: number;
 };
 
 export const useRunPositions = (scope: DataScope) => {
@@ -145,6 +150,8 @@ export const useRunPositions = (scope: DataScope) => {
       time: data.time,
       positions: data.positions,
       lapPercent: data.lap_percent,
+      missingReason: data.missing_reason,
+      gpsNoFixS: data.gps_no_fix_s,
     }),
     [startMs],
   );

@@ -2,10 +2,10 @@
 async backend and the sync pipeline can share them."""
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, delete, exists, select, update
+from sqlalchemy import Select, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.sql.dml import ReturningDelete, ReturningInsert, ReturningUpdate
 
@@ -69,6 +69,63 @@ def select_estimated_positions_between(
             EstimatedCarState.time.between(start, end),
         )
         .order_by(EstimatedCarState.time)
+    )
+
+
+def select_run_has_positions(run_id: str) -> Select[bool]:
+    """Whether the state step estimated any position for the run."""
+    return select(exists().where(EstimatedCarState.run_id == run_id))
+
+
+def select_run_has_readings(run_id: str) -> Select[bool]:
+    """Whether the run has any cleaned reading."""
+    return select(exists().where(CleanedData.run_id == run_id))
+
+
+def select_gps_summary(
+    run_id: str, location_sensor: str, mode_sensor: str
+) -> Select[int, int, float, float, float, float]:
+    """One row: how many GPS location and fix-mode readings the run has, and the
+    bounding box of its locations (min/max lat, min/max lon; null without any)."""
+    is_location = CleanedData.sensor == location_sensor
+    lat = CleanedData.values[1]
+    lon = CleanedData.values[2]
+    return select(
+        func.count().filter(is_location),
+        func.count().filter(CleanedData.sensor == mode_sensor),
+        func.min(lat).filter(is_location),
+        func.max(lat).filter(is_location),
+        func.min(lon).filter(is_location),
+        func.max(lon).filter(is_location),
+    ).where(
+        CleanedData.run_id == run_id,
+        CleanedData.sensor.in_([location_sensor, mode_sensor]),
+    )
+
+
+def select_reading_gaps(
+    run_id: str, sensor: str, start: datetime, end: datetime, min_gap: timedelta
+) -> Select[float, datetime | None, datetime | None]:
+    """One row for `sensor`'s readings in [start, end]: the total seconds of the
+    gaps longer than `min_gap` between consecutive readings, and the first and
+    last reading's time (null without any)."""
+    times = (
+        select(
+            CleanedData.time.label("time"),
+            func.lag(CleanedData.time).over(order_by=CleanedData.time).label("prev"),
+        )
+        .where(
+            CleanedData.run_id == run_id,
+            CleanedData.sensor == sensor,
+            CleanedData.time.between(start, end),
+        )
+        .subquery()
+    )
+    gap = times.c.time - times.c.prev
+    return select(
+        func.coalesce(func.sum(func.extract("epoch", gap)).filter(gap > min_gap), 0.0),
+        func.min(times.c.time),
+        func.max(times.c.time),
     )
 
 
