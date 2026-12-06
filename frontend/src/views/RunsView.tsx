@@ -219,18 +219,18 @@ export default function RunsView() {
               : ({ "--panel-width": `${panelWidth}px` } as CSSProperties)
           }
         >
-        {placeholder ?? (
-          <MonthCalendar
-            month={month}
-            runsByDay={runsByDay}
-            selectedDay={selectedDay}
-            today={today}
-            onSelectDay={handleSelectDay}
-            onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
-            onMonthSelect={(next) => setSearch({ ...search, month: next })}
-            // Back to today: its month, with its day selected (and the panel open).
-            onToday={() => setSearch({ month: monthOfDay(today), day: today })}
-          />
+          {placeholder ?? (
+            <MonthCalendar
+              month={month}
+              runsByDay={runsByDay}
+              selectedDay={selectedDay}
+              today={today}
+              onSelectDay={handleSelectDay}
+              onMonthChange={(delta) => setSearch({ ...search, month: addMonths(month, delta) })}
+              onMonthSelect={(next) => setSearch({ ...search, month: next })}
+              // Back to today: its month, with its day selected (and the panel open).
+              onToday={() => setSearch({ month: monthOfDay(today), day: today })}
+            />
           )}
           {selectedDay && (
             <ResizeHandle
