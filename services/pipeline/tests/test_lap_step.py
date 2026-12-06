@@ -20,7 +20,7 @@ def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     """estimated_car_state rows for a path given in local x/y meters."""
     lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     time = pd.date_range(START, periods=len(x), freq=f"{1000 // POINTS_PER_SECOND}ms")
-    return pd.DataFrame({"time": time, "lattitude": lat, "longitude": lon})
+    return pd.DataFrame({"time": time, "latitude": lat, "longitude": lon})
 
 
 def circle(loops: float, radius_m: float = 50.0, points_per_loop: int = 300):

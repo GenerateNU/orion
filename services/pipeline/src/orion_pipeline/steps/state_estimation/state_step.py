@@ -46,10 +46,10 @@ class StateStep(PipelineStep):
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
         estimate = self._estimate_positions(df)
         if estimate is None:
-            return pd.DataFrame(columns=["run_id", "time", "lattitude", "longitude"])
+            return pd.DataFrame(columns=["run_id", "time", "latitude", "longitude"])
         times, lat, lon = estimate
         return pd.DataFrame(
-            {"run_id": ctx.run_id, "time": times, "lattitude": lat, "longitude": lon}
+            {"run_id": ctx.run_id, "time": times, "latitude": lat, "longitude": lon}
         )
 
     def _estimate_positions(

@@ -15,6 +15,6 @@ class IdealLapPoint(Base):
         String, ForeignKey("runs.run_id", ondelete="CASCADE"), primary_key=True
     )
     point: Mapped[int] = mapped_column(Integer, primary_key=True)
-    lattitude: Mapped[float] = mapped_column(FLOAT)
+    latitude: Mapped[float] = mapped_column(FLOAT)
     longitude: Mapped[float] = mapped_column(FLOAT)
     lap_percent: Mapped[float] = mapped_column(FLOAT)

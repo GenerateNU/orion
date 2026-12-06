@@ -46,7 +46,7 @@ def select_estimated_positions(run_id: str) -> Select[datetime, float, float]:
     return (
         select(
             EstimatedCarState.time,
-            EstimatedCarState.lattitude,
+            EstimatedCarState.latitude,
             EstimatedCarState.longitude,
         )
         .where(EstimatedCarState.run_id == run_id)
@@ -61,7 +61,7 @@ def select_estimated_positions_between(
     return (
         select(
             EstimatedCarState.time,
-            EstimatedCarState.lattitude,
+            EstimatedCarState.latitude,
             EstimatedCarState.longitude,
         )
         .where(
@@ -93,7 +93,7 @@ def select_ideal_lap(run_id: str) -> Select[float, float, float]:
     the loop from the start/finish line."""
     return (
         select(
-            IdealLapPoint.lattitude, IdealLapPoint.longitude, IdealLapPoint.lap_percent
+            IdealLapPoint.latitude, IdealLapPoint.longitude, IdealLapPoint.lap_percent
         )
         .where(IdealLapPoint.run_id == run_id)
         .order_by(IdealLapPoint.point)

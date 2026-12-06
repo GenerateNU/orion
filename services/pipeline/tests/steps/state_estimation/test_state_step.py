@@ -31,7 +31,7 @@ def test_transform_makes_estimated_car_state_rows():
     assert set(rows.columns) == {c.name for c in EstimatedCarState.__table__.columns}
     assert list(rows["run_id"]) == ["run"]
     assert list(rows["time"]) == [T0 + pd.Timedelta(milliseconds=1000)]
-    assert np.allclose(rows["lattitude"], LAT0 + 15.0 / METERS_PER_DEGREE_LAT)
+    assert np.allclose(rows["latitude"], LAT0 + 15.0 / METERS_PER_DEGREE_LAT)
     assert np.allclose(rows["longitude"], LON0)
 
 

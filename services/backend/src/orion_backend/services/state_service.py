@@ -45,6 +45,6 @@ class StateService:
             start=start,
             end=end,
             time=[row.time for row in rows],
-            positions=[(row.lattitude, row.longitude) for row in rows],
+            positions=[(row.latitude, row.longitude) for row in rows],
             lap_percent=[percents.get(row.time) for row in rows],
         )

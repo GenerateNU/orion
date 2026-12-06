@@ -107,7 +107,7 @@ def drive(laps: list[dict[str, Any]], start_u: float = 0.0, end_u: float = 1.0):
 def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     time = START + pd.to_timedelta(np.arange(len(x)) * DT_S, unit="s")
-    return pd.DataFrame({"time": time, "lattitude": lat, "longitude": lon})
+    return pd.DataFrame({"time": time, "latitude": lat, "longitude": lon})
 
 
 def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
@@ -215,7 +215,7 @@ def test_hairpin_parallel_sections_never_swap():
 
 def test_every_point_gets_a_percentage_even_off_track_and_stopped():
     positions, laps, u = drive(VARIED_LAPS)
-    x, y = to_local_xy(positions["lattitude"], positions["longitude"])
+    x, y = to_local_xy(positions["latitude"], positions["longitude"])
     lap3 = assign_lap_ids(positions["time"], laps) == 3
     # In lap 3, ease 30 m off the track into a "pit lane" and back...
     detour = lap3 & (u > 0.02) & (u < 0.2)
@@ -224,7 +224,7 @@ def test_every_point_gets_a_percentage_even_off_track_and_stopped():
     # ...then stop on track for a while.
     stopped = np.flatnonzero(lap3 & (u > 0.3) & (u < 0.32))
     x[stopped], y[stopped] = x[stopped[0]], y[stopped[0]]
-    positions[["lattitude", "longitude"]] = np.column_stack(
+    positions[["latitude", "longitude"]] = np.column_stack(
         to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     )
     progress, _ = run_step(positions, laps)
@@ -263,7 +263,7 @@ def test_writes_the_ideal_lap_it_measured_along():
     assert (np.diff(percent) > 0).all()
     assert percent[-1] < 100.0
     # On the track: every point within a few meters of the centerline.
-    x, y = to_local_xy(ideal["lattitude"], ideal["longitude"], (ORIGIN_LAT, ORIGIN_LON))
+    x, y = to_local_xy(ideal["latitude"], ideal["longitude"], (ORIGIN_LAT, ORIGIN_LON))
     cx, cy = stadium(np.linspace(0, 1, 5000, endpoint=False))
     gaps = np.hypot(x[:, None] - cx[None, :], y[:, None] - cy[None, :]).min(axis=1)
     assert gaps.max() < 4.0
@@ -284,7 +284,7 @@ def test_too_few_laps_writes_nothing():
 def test_empty_run_writes_nothing():
     reader = MagicMock()
     reader.read_frame.return_value = pd.DataFrame(
-        columns=["time", "lattitude", "longitude"]
+        columns=["time", "latitude", "longitude"]
     )
     writer = MagicMock()
     LapProgressStep(reader=reader, writer=writer).run(
@@ -303,7 +303,7 @@ def move_point(positions, index, to_u):
     x, y = stadium(np.array([to_u]))
     lat, lon = to_lat_lon(x, y, (ORIGIN_LAT, ORIGIN_LON))
     moved = positions.copy()
-    moved.loc[index, ["lattitude", "longitude"]] = [lat[0], lon[0]]
+    moved.loc[index, ["latitude", "longitude"]] = [lat[0], lon[0]]
     return moved
 
 

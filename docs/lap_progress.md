@@ -73,7 +73,7 @@ differs between laps (lower is better):
 The step's own table, `lap_progress`: one row per `estimated_car_state` row (same
 `run_id` and `time`), with the `lap_id` the point falls in and its `lap_percent`.
 The ideal lap itself goes in `ideal_lap`: one row per point (`run_id`, `point`
-numbered round the loop from the start/finish line, `lattitude`, `longitude`,
+numbered round the loop from the start/finish line, `latitude`, `longitude`,
 `lap_percent`), one every meter. The step writes both tables: `prepare` deletes the
 run's rows in each, `transform` computes them, `write` appends them, so a re-run
 replaces them. A run with fewer than 3 laps gets no rows in either.
