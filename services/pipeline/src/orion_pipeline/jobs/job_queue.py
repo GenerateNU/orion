@@ -1,6 +1,7 @@
 from collections.abc import Sequence
+from typing import Any, cast
 
-from sqlalchemy import Engine
+from sqlalchemy import CursorResult, Engine, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,8 @@ from orion_core.queries.orion_queries import (
     select_next_queued_job,
     select_pipeline_runs,
 )
+
+ORPHANED_JOB_ERROR = "The worker stopped before this job finished. Queue the run again."
 
 
 class JobAlreadyActiveError(Exception):
@@ -57,6 +60,28 @@ class JobQueue:
             if job is not None:
                 job.status = PipelineStatus.RUNNING
         return job
+
+    def fail_orphaned(self) -> int:
+        """Fail every job still marked running, and return how many there were.
+
+        Call it when the worker starts, before it claims anything: a job left
+        running then belongs to a worker that died mid-job (the process was
+        killed, the database ran out of disk, ...). Left alone it would stay
+        running forever, and `enqueue` would refuse every new job for its run.
+        Only safe while one worker serves the queue.
+        """
+        with Session(self.engine) as session, session.begin():
+            # An UPDATE gives a CursorResult, which counts its rows; execute's
+            # signature only promises a Result.
+            result = cast(
+                CursorResult[Any],
+                session.execute(
+                    update(PipelineRun)
+                    .where(PipelineRun.status == PipelineStatus.RUNNING)
+                    .values(status=PipelineStatus.FAILED, error=ORPHANED_JOB_ERROR)
+                ),
+            )
+        return result.rowcount
 
     def finish(self, job_id: int, error: str | None = None) -> None:
         with Session(self.engine) as session, session.begin():

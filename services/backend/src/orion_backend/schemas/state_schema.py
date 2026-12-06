@@ -1,8 +1,21 @@
 """Estimated car state: the pipeline's 100 Hz output in OrionDB `estimated_car_state`."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+# Why a response has no positions; see StateDataResponse.missing_reason.
+MissingReason = Literal[
+    "pipeline_running",
+    "pipeline_failed",
+    "not_processed",
+    "no_gps",
+    "gps_no_fix",
+    "car_not_moving",
+    "gps_dropouts",
+    "outside_window",
+]
 
 
 class StateDataResponse(BaseModel):
@@ -33,4 +46,30 @@ class StateDataResponse(BaseModel):
             "percents for the run."
         ),
         examples=[[41.7, 41.9]],
+    )
+    missing_reason: MissingReason | None = Field(
+        default=None,
+        description=(
+            "Why `positions` is empty; null when it isn't. `pipeline_running`: the "
+            "run's latest pipeline job is queued or running. `pipeline_failed`: it "
+            "failed. `not_processed`: the run has no cleaned readings. `no_gps`: no "
+            "GPS readings at all (the GPS wasn't logging). `gps_no_fix`: the GPS "
+            "logged its fix mode but never got a fix, so it recorded no coordinates. "
+            "`car_not_moving`: the wheel speed never reached ~4.5 mph (2 m/s), too "
+            "slow to start the position estimate; without wheel speed, every GPS "
+            "location is within 10 m. `gps_dropouts`: the car went faster than that, "
+            "but the GPS had no fix while it did, so the estimate never started. "
+            "`outside_window`: the run has positions, just not between `start` and "
+            "`end`."
+        ),
+        examples=[None],
+    )
+    gps_no_fix_s: float = Field(
+        default=0.0,
+        description=(
+            "Seconds between `start` and `end` with no GPS coordinate for over 2 s "
+            "(no satellite fix, or the GPS not logging). Positions there are "
+            "estimated from speed and gyro alone, or missing."
+        ),
+        examples=[245.3],
     )

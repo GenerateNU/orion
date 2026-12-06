@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Scan, ZoomIn, ZoomOut } from "lucide-react";
 import IconButton from "@components/ui/IconButton";
-import EmptyState from "@components/ui/EmptyState";
 import ErrorState from "@components/ui/ErrorState";
 import LoadingState from "@components/ui/LoadingState";
 import { seriesColor } from "@components/charts/series";
@@ -15,6 +14,7 @@ import {
 import {
   useActiveLap,
   useDashboardActions,
+  useDashboardRun,
   useHoverPercentSubscription,
   useHoverTimeSubscription,
   usePercentWindow,
@@ -49,6 +49,7 @@ import {
 } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
 import { GpsTraceLayer } from "./GpsTraceLayer";
+import { GpsNoFixNote, NoTrackData } from "./NoTrackData";
 import { TrackVisualization, type DragMode, type LapPath } from "./TrackVisualization";
 import { percentSelectionWindow, useIdealSlider, type PercentSelection } from "./useIdealSlider";
 import {
@@ -125,6 +126,7 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
     positionsIsPlaceholderData: isPlaceholderData,
     positionsError: error,
   } = useRunPositions("overview");
+  const { timeline } = useDashboardRun();
 
   const track = useMemo(
     () =>
@@ -583,7 +585,7 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
   if (isLoading) return <LoadingState message="Loading track…" />;
   if (error) return <ErrorState error={error} />;
   if (!track || !base || !shape || !selection) {
-    return <EmptyState message="No position data for this run." />;
+    return <NoTrackData reason={positions?.missingReason ?? null} />;
   }
 
   return (
@@ -645,6 +647,9 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
           </div>
         )}
       </div>
+      {timeline && (
+        <GpsNoFixNote noFixS={positions?.gpsNoFixS ?? 0} durationS={timeline.durationMs / 1000} />
+      )}
     </div>
   );
 }

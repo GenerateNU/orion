@@ -327,3 +327,44 @@
   font: var(--type-body-s);
   color: var(--text-muted);
 }
+
+/* NoTrackData: the map's empty place, a dashed box the size the map would fill. */
+.noTrack {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font: var(--type-body-m);
+  color: var(--text-muted);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-lg);
+}
+
+.noTrack p {
+  margin: 0;
+}
+
+.noTrack svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* GpsNoFixNote: a muted line under the footer, with a small icon. */
+.gpsNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--text-muted);
+}
+
+.gpsNote svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}

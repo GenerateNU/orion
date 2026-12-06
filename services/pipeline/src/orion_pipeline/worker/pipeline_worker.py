@@ -20,6 +20,9 @@ class PipelineWorker:
 
     def run_forever(self) -> None:
         # TODO: also poll Penelope for finished run_ids and enqueue them (change-driven).
+        orphaned = self.queue.fail_orphaned()
+        if orphaned:
+            logger.warning("failed %d job(s) a previous worker left running", orphaned)
         while True:
             job = self.queue.claim_next()
             if job is None:
