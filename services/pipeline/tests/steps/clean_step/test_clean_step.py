@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pandas as pd
+import pytest
 
 from orion_pipeline.runner.run_context import RunContext
-from orion_pipeline.steps.clean_step.clean_step import CleanStep
+from orion_pipeline.steps.clean_step.clean_step import CleanStep, NoSensorDataError
 
 START = datetime(2026, 1, 1, 12, 0, 0)
 
@@ -34,11 +35,38 @@ def run_clean_step(pages: list[pd.DataFrame]) -> MagicMock:
 
 def test_sets_run_bounds_across_pages():
     writer = run_clean_step([raw_page(0, 5), raw_page(10, 42)])
-    writer.set_run_bounds.assert_called_once_with(
-        "run-1", START, START + timedelta(seconds=42)
-    )
+    assert writer.set_run_bounds.call_args_list == [
+        call("run-1", None, None),
+        call("run-1", START, START + timedelta(seconds=42)),
+    ]
 
 
-def test_no_readings_clears_run_bounds():
-    writer = run_clean_step([])
+def test_a_failed_run_is_left_without_bounds():
+    # Bounds mean the cleaned data is complete, so a re-run that fails partway
+    # mustn't keep the last run's
+    reader = MagicMock()
+    reader.iter_readings.return_value = iter([raw_page(0, 5)])
+    writer = MagicMock()
+    writer.read_sensor_map.return_value = {"speed_raw": "speed"}
+    writer.append.side_effect = RuntimeError("database went away")
+
+    with pytest.raises(RuntimeError):
+        CleanStep(reader=reader, writer=writer).run(
+            RunContext(run_id="run-1", gps_time_offset_s=0)
+        )
+
+    writer.set_run_bounds.assert_called_once_with("run-1", None, None)
+
+
+def test_no_readings_fails_and_leaves_no_bounds():
+    reader = MagicMock()
+    reader.iter_readings.return_value = iter([])
+    writer = MagicMock()
+    writer.read_sensor_map.return_value = {"speed_raw": "speed"}
+
+    with pytest.raises(NoSensorDataError, match="No sensor data"):
+        CleanStep(reader=reader, writer=writer).run(
+            RunContext(run_id="run-1", gps_time_offset_s=0)
+        )
+
     writer.set_run_bounds.assert_called_once_with("run-1", None, None)

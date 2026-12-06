@@ -16,6 +16,12 @@
   gap: var(--space-4);
 }
 
+/* A run with no position estimate: no track map or lap strip, so the charts take
+   the whole width. */
+.chartsOnly {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* The lap strip above the track map; the map takes the rest of the height. */
 .left {
   display: flex;

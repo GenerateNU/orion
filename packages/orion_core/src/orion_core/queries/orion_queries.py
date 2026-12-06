@@ -106,17 +106,11 @@ def select_runs() -> Select[Run]:
 
 
 def select_processed_run_ids() -> Select[str]:
-    """Ids of runs with at least one whole-pipeline job that succeeded without an
-    error. Single-step jobs don't count: one step alone doesn't process a run."""
-    return (
-        select(PipelineRun.run_id)
-        .where(
-            PipelineRun.step.is_(None),
-            PipelineRun.status == PipelineStatus.SUCCEEDED,
-            PipelineRun.error.is_(None),
-        )
-        .distinct()
-    )
+    """Ids of runs that can be opened: their clean step finished with readings (it
+    sets the run's bounds last, and leaves a run with no sensor data without them).
+    A later step failing, e.g. a run whose position can't be estimated, still
+    leaves its sensor data to look at."""
+    return select(Run.run_id).where(Run.start_time.is_not(None))
 
 
 def select_processed_runs() -> Select[Run]:

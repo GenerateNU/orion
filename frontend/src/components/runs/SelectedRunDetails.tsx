@@ -16,7 +16,7 @@ type SelectedRunDetailsProps = {
 };
 
 // Figma "Selected run": the run's name (with Re-run once it's loaded), its headline
-// numbers, then its main action: Open dashboard when loaded, otherwise RunActions'
+// numbers, why its pipeline failed if it did, then its main action: Open dashboard when loaded, otherwise RunActions'
 // Queue/Retry pipeline, progress bar or queue position.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   // Only runs in OrionDB have laps; others would 404.
@@ -65,6 +65,11 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           note={lapSummary?.best_lap_id != null ? `Lap ${lapSummary.best_lap_id}` : undefined}
         />
       </div>
+      {row.failureReason && (
+        <p className={styles.failure} role="note">
+          {row.failureReason}
+        </p>
+      )}
       <div className={styles.action}>
         {row.status === "loaded" ? (
           <ButtonLink

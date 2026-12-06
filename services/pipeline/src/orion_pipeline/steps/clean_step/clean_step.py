@@ -15,6 +15,11 @@ from orion_pipeline.steps.clean_step.clean_utils import (
 from orion_pipeline.steps.step_registry import register_step
 
 
+class NoSensorDataError(Exception):
+    """None of the run's readings are from a mapped sensor, so there's nothing to
+    show or process. The message is stored as the job's error, shown on the run."""
+
+
 @register_step
 class CleanStep(PipelineStep):
     """Penelope[data] -> Orion[cleaned_data]: map raw tags to sensor names, fix GPS lag."""
@@ -35,6 +40,10 @@ class CleanStep(PipelineStep):
 
     def prepare(self, ctx: RunContext) -> None:
         super().prepare(ctx)
+        # Bounds are set only once every page is written, so they mean the run's
+        # cleaned data is complete and can be opened. Clear them with the old data,
+        # so a re-run that fails partway doesn't leave them behind.
+        self.writer.set_run_bounds(ctx.run_id, None, None)
         self.start_time = None
         self.end_time = None
         # sensor_sources lives in OrionDB, so it's read through the writer.
@@ -58,8 +67,13 @@ class CleanStep(PipelineStep):
         super().write(df, ctx)
 
     def run(self, ctx: RunContext) -> None:
-        """Clean every page, then save the run's bounds (NULL if it had no readings)."""
+        """Clean every page, then save the run's bounds. Raises NoSensorDataError
+        if no reading was cleaned (its bounds stay NULL, so it can't be opened)."""
         super().run(ctx)
+        if self.start_time is None:
+            raise NoSensorDataError(
+                "No sensor data: none of this run's readings are from car sensors"
+            )
         self.writer.set_run_bounds(ctx.run_id, self.start_time, self.end_time)
 
     def _widen_bounds(self, df: pd.DataFrame) -> None:

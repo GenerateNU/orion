@@ -34,21 +34,42 @@ export default function RunActions({ row, isPending, onQueue }: RunActionsProps)
       );
 
     case "not-processed":
-    case "failed": {
-      const label = isPending
-        ? "Queuing…"
-        : row.status === "failed"
-          ? "Retry pipeline"
-          : "Queue pipeline";
       return (
         <Button
-          variant={row.status === "failed" ? "secondary" : "primary"}
+          variant="primary"
           disabled={isPending}
-          aria-label={`${label} for run ${row.runId}`}
+          aria-label={`${isPending ? "Queuing…" : "Queue pipeline"} for run ${row.runId}`}
           onClick={() => onQueue(row.runId)}
         >
-          {label}
+          {isPending ? "Queuing…" : "Queue pipeline"}
         </Button>
+      );
+
+    // A run that failed after its clean step (e.g. no position estimate) still has
+    // sensor data to look at over time, so it can be opened as well as retried.
+    case "failed": {
+      const label = isPending ? "Queuing…" : "Retry pipeline";
+      return (
+        <div className={styles.actions}>
+          <Button
+            variant={row.canOpen ? "ghost" : "secondary"}
+            disabled={isPending}
+            aria-label={`${label} for run ${row.runId}`}
+            onClick={() => onQueue(row.runId)}
+          >
+            {label}
+          </Button>
+          {row.canOpen && (
+            <ButtonLink
+              variant="secondary"
+              to="/runs/$runId/dashboard"
+              params={{ runId: row.runId }}
+              aria-label={`Open dashboard for run ${row.runId}`}
+            >
+              Open dashboard <ArrowRight aria-hidden="true" />
+            </ButtonLink>
+          )}
+        </div>
       );
     }
 

@@ -4,7 +4,8 @@ import type { RunResponse } from "@schemas/run.schema";
 
 // A run's pipeline status as the UI shows it (Figma "StatusBadge"):
 // loaded = processed and ready to open; queued/processing = in the pipeline;
-// not-processed = raw data only; failed = the latest pipeline job errored.
+// not-processed = raw data only; failed = the latest pipeline job errored (it can
+// still be opened if its clean step finished: see canOpen).
 export type RunStatus = "loaded" | "processing" | "queued" | "not-processed" | "failed";
 
 // One row of the Runs table: a Penelope run joined with its OrionDB run and latest job.
@@ -13,9 +14,15 @@ export type RunRow = {
   time: string | null;
   durationS: number | null;
   status: RunStatus;
-  // The run is in OrionDB, so its dashboard can be opened.
+  // OrionDB has the run's cleaned sensor data (GET /runs?processed=true), so its
+  // dashboard can be opened, even when a later step failed, e.g. no position
+  // estimate: it then shows the sensors over time. False for a run with no sensor
+  // data, which fails with that as its reason (grayed out, retry only).
   canOpen: boolean;
   latestJob: PipelineRunResponse | null;
+  // Why the latest job failed (e.g. "Can't estimate position: the GPS never got a
+  // fix"); set only while status is "failed".
+  failureReason: string | null;
   // 1-based position in the pipeline queue; set only while status is "queued".
   queuePosition: number | null;
 };
@@ -77,6 +84,7 @@ export function buildRunRows({
       status,
       canOpen: run !== null,
       latestJob,
+      failureReason: status === "failed" ? (latestJob?.error ?? "Pipeline failed") : null,
       queuePosition: status === "queued" ? (queuePositions.get(runId) ?? null) : null,
     };
   });
