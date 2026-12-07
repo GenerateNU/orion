@@ -10,10 +10,12 @@ import RunTitle from "@components/runs/RunTitle";
 import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
+import { useRunPipeline } from "@hooks/useRunPipeline";
 import { cx } from "@utils/classNames";
 import { formatRunDateTime, monthOfDay, runDate, runName, toDayKey } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
+import { useRunHasPositions } from "@features/dashboard/data/useDashboardData";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
 import LapStrip from "@features/dashboard/panels/LapStrip";
@@ -34,10 +36,15 @@ export default function DashboardView() {
   );
 }
 
-// The run dashboard: the lap strip and track map beside the sensor charts. Each panel reads shared state through
-// state/useDashboard.ts and data through data/useDashboardData.ts.
+// The run dashboard: the lap strip and track map beside the sensor charts. Each
+// panel reads shared state through state/useDashboard.ts and data through
+// data/useDashboardData.ts. A run with no track shows only the charts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
+  // True while loading, so the track map shows its own loading state.
+  const hasPositions = useRunHasPositions() !== false;
+  // Polls the run's job; the run is refetched when it finishes.
+  const { isBusy: isProcessing } = useRunPipeline(runId);
   const [trackExpanded, setTrackExpanded] = useState(false);
   const trackPanelRef = useRef<HTMLElement>(null);
 
@@ -108,44 +115,60 @@ function RunDashboard() {
     );
   }
 
+  // No bounds: the run has no readings, or is being re-cleaned.
+  if (!run.start_time) {
+    return (
+      <>
+        {breadcrumb}
+        {isProcessing ? (
+          <LoadingState message="This run is being processed. Its dashboard opens when the pipeline finishes." />
+        ) : (
+          <EmptyState message="This run didn't record any data. See its status on Runs." />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       {breadcrumb}
 
-      <div className={styles.layout}>
-        <div className={styles.left}>
-          <section className={styles.panel}>
-            <LapStrip />
-          </section>
-          <section
-            ref={trackPanelRef}
-            className={cx(styles.panel, styles.track)}
-            aria-labelledby="track-map-heading"
-          >
-            <div className={styles.panelHeader}>
-              <h2 id="track-map-heading" className={styles.panelHeading}>
-                Track position
-              </h2>
-              <div className={styles.panelActions}>
-                <GpsToggle />
-                <IconButton label="Expand" onClick={() => setTrackExpanded(true)}>
-                  <Maximize2 />
-                </IconButton>
-              </div>
-            </div>
-            <TrackMap />
-            <Modal
-              title="Track position"
-              size="expanded"
-              actions={<GpsToggle />}
-              open={trackExpanded}
-              onOpenChange={setTrackExpanded}
-              animateFrom={trackPanelRef}
+      <div className={cx(styles.layout, !hasPositions && styles.chartsOnly)}>
+        {hasPositions && (
+          <div className={styles.left}>
+            <section className={styles.panel}>
+              <LapStrip />
+            </section>
+            <section
+              ref={trackPanelRef}
+              className={cx(styles.panel, styles.track)}
+              aria-labelledby="track-map-heading"
             >
-              <TrackMap zoomable />
-            </Modal>
-          </section>
-        </div>
+              <div className={styles.panelHeader}>
+                <h2 id="track-map-heading" className={styles.panelHeading}>
+                  Track position
+                </h2>
+                <div className={styles.panelActions}>
+                  <GpsToggle />
+                  <IconButton label="Expand" onClick={() => setTrackExpanded(true)}>
+                    <Maximize2 />
+                  </IconButton>
+                </div>
+              </div>
+              <TrackMap />
+              <Modal
+                title="Track position"
+                size="expanded"
+                actions={<GpsToggle />}
+                open={trackExpanded}
+                onOpenChange={setTrackExpanded}
+                animateFrom={trackPanelRef}
+              >
+                <TrackMap zoomable />
+              </Modal>
+            </section>
+          </div>
+        )}
         <section className={styles.right} aria-labelledby="sensor-charts-heading">
           <h2 id="sensor-charts-heading" className={styles.visuallyHidden}>
             Sensors

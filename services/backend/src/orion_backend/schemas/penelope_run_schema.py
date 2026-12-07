@@ -24,7 +24,8 @@ class PenelopeRunResponse(BaseModel):
     processed: bool = Field(
         default=False,
         description=(
-            "True if the run has a pipeline job that succeeded with no error. "
+            "True if the run can be opened: cleaned by the pipeline, even if a "
+            "later step failed. "
             "Processed runs can still be processed again."
         ),
     )

@@ -32,7 +32,10 @@ async def list_runs(
     processed: Annotated[
         bool,
         Query(
-            description="Only runs with a pipeline job that succeeded with no error."
+            description=(
+                "Only runs that can be opened: cleaned by the pipeline, even if "
+                "a later step failed."
+            )
         ),
     ] = False,
     service: RunService = Depends(get_run_service),

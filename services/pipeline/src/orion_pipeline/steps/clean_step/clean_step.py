@@ -96,6 +96,8 @@ class CleanStep(PipelineStep):
             raise ValueError("sensor_sources is empty; nothing to clean")
         self.gps_segments = self.estimate_gps_lag(ctx)
         super().prepare(ctx)
+        # Cleared now and set at the end, so a failed re-run leaves no bounds.
+        self.writer.set_run_bounds(ctx.run_id, None, None)
         self.recent_gps_keys = set()
         self.start_time = None
         self.end_time = None
@@ -173,8 +175,11 @@ class CleanStep(PipelineStep):
         super().write(df, ctx)
 
     def run(self, ctx: RunContext) -> None:
-        """Clean every page, then save the run's bounds (NULL if it had no readings)."""
+        """Clean every page, then save the run's bounds. If nothing was cleaned,
+        they span all its readings, so it can still be opened."""
         super().run(ctx)
+        if self.start_time is None:
+            self.start_time, self.end_time = self.reader.read_run_span(ctx.run_id)
         self.writer.set_run_bounds(ctx.run_id, self.start_time, self.end_time)
 
     def _widen_bounds(self, df: pd.DataFrame) -> None:

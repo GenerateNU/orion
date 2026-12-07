@@ -16,12 +16,12 @@ type DayRunRowProps = {
 
 // Figma "Run Row" in the day panel: route icon, run name (full run id in an ⓘ
 // tooltip) over its date-time, duration, pipeline status. Clicking it selects the
-// run.
+// run. A failed run is grayed out.
 function DayRunRow({ row, selected, onSelect }: DayRunRowProps) {
   return (
     <button
       type="button"
-      className={cx(styles.row, selected && styles.selected)}
+      className={cx(styles.row, selected && styles.selected, row.failureReason && styles.failed)}
       aria-pressed={selected}
       onClick={() => onSelect(row.runId)}
     >
@@ -48,7 +48,7 @@ function DayRunRow({ row, selected, onSelect }: DayRunRowProps) {
         {formatDuration(row.durationS)}
       </span>
       <span className={styles.status}>
-        <StatusBadge status={row.status} detail={row.latestJob?.error ?? undefined} />
+        <StatusBadge status={row.status} detail={row.failureReason ?? undefined} />
       </span>
     </button>
   );

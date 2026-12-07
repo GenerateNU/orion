@@ -24,6 +24,11 @@
   gap: var(--space-4);
 }
 
+/* No track: the charts take the full width. */
+.chartsOnly {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* The lap strip above the track map; the map takes the rest of the height. */
 .left {
   display: flex;

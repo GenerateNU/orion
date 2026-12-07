@@ -24,9 +24,9 @@ type SelectedRunDetailsProps = {
 };
 
 // Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
-// once it's loaded), its headline numbers, then its main action: Open dashboard when
-// it has data, otherwise RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
-// PipelineLoader shows below; a re-run keeps its stats and Open dashboard.
+// once it's loaded), its headline numbers, why it failed, then its main action:
+// Open dashboard when it has data, otherwise RunActions' Queue/Retry pipeline.
+// While the pipeline is queued or running, the PipelineLoader shows below.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";
 
@@ -70,7 +70,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
         <RunTitle
           key={row.runId}
           run={row}
-          canRename={row.canOpen}
+          canRename={row.inOrion}
           as="h3"
           id="selected-run-heading"
           className={styles.title}
@@ -105,6 +105,11 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           value={formatLapTime(lapSummary?.best_lap_time_s ?? null)}
         />
       </div>
+      {row.failureReason && (
+        <p className={styles.failure} role="note">
+          {row.failureReason}
+        </p>
+      )}
       {row.status === "loaded" || (isRunning && row.canOpen) ? (
         <div className={styles.action}>
           <ButtonLink

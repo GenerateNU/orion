@@ -83,6 +83,10 @@ class UKFRunner:
         self.first_fix: tuple[pd.Timestamp, np.ndarray] | None = None
         self.held: pd.DataFrame | None = None
         self.ticks: list[Tick] = []
+        # For start_failure_reason(): GPS fixes seen, and the farthest one got from
+        # a recent first fix (None if no two were close enough in time).
+        self.start_fixes = 0
+        self.farthest_start_m: float | None = None
 
     def push(self, readings: pd.DataFrame) -> list[Tick]:
         """Run the filter over readings and return the finished ticks. The last
@@ -160,12 +164,33 @@ class UKFRunner:
         if self.origin is None:
             self.origin = (lat, lon)
         xy = np.array(to_local_xy(lat, lon, self.origin))
+        self.start_fixes += 1
 
         if self.first_fix is None or self._is_stale(self.first_fix[0], tick_time):
             self.first_fix = (tick_time, xy)
             return
-        if np.hypot(*(xy - self.first_fix[1])) >= self.config.min_heading_distance_m:
+        distance = float(np.hypot(*(xy - self.first_fix[1])))
+        self.farthest_start_m = max(self.farthest_start_m or 0.0, distance)
+        if distance >= self.config.min_heading_distance_m:
             self._start(tick_time, xy)
+
+    def start_failure_reason(self) -> str:
+        """Why the filter never started, in plain words: it's shown on the run."""
+        cfg = self.config
+        window_s = cfg.max_heading_time.total_seconds()
+        if self.start_fixes == 0:
+            return "The GPS didn't record any locations on this run."
+        if self.farthest_start_m is None:
+            return (
+                f"The GPS recorded locations too rarely (more than {window_s:g} "
+                "seconds apart) to follow the car, so there's no track to show."
+            )
+        # Starting needs min_heading_distance_m covered within max_heading_time.
+        min_mph = cfg.min_heading_distance_m / window_s / MPS_PER_MPH
+        return (
+            f"The car stayed parked or moved slower than about {min_mph:.1f} mph, "
+            "too slow to draw a track."
+        )
 
     def _is_stale(self, first_time: pd.Timestamp, tick_time: pd.Timestamp) -> bool:
         """A first fix this old can't start the filter, so parked GPS drift doesn't."""

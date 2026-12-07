@@ -1,5 +1,5 @@
 import { parseBackendTime } from "@utils/backendTime";
-import type { RunRow } from "@utils/runRows";
+import { compareStatus, type RunRow } from "@utils/runRows";
 
 // Calendar days are local dates written "YYYY-MM-DD" (a DayKey) and months "YYYY-MM"
 // (a MonthKey), so they sort as strings and can go straight into the URL.
@@ -73,7 +73,7 @@ export const runDayKey = (row: RunRow): DayKey | null => {
   return date ? toDayKey(date) : null;
 };
 
-// Runs grouped by local day, each day in order of time (earliest first).
+// Runs grouped by local day, each day by status, then earliest first.
 // Runs without a usable time can't be placed and are left out.
 export function groupRunsByDay(rows: readonly RunRow[]): Map<DayKey, RunRow[]> {
   const byDay = new Map<DayKey, RunRow[]>();
@@ -85,7 +85,9 @@ export function groupRunsByDay(rows: readonly RunRow[]): Map<DayKey, RunRow[]> {
     else byDay.set(day, [row]);
   }
   for (const list of byDay.values()) {
-    list.sort((a, b) => (runDate(a)?.getTime() ?? 0) - (runDate(b)?.getTime() ?? 0));
+    list.sort(
+      (a, b) => compareStatus(a, b) || (runDate(a)?.getTime() ?? 0) - (runDate(b)?.getTime() ?? 0),
+    );
   }
   return byDay;
 }
