@@ -259,32 +259,18 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
     <PlotCard
       ref={cardRef}
       title={
-        editing ? (
-          <SensorPicker
-            value={graph.channel}
-            options={options}
-            label="Search channels"
-            autoFocus
-            onPick={(channel) => {
-              actions.setGraphChannel(graph.id, channel);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          // The channel's last path segment ("BMS/Pack/Current" → "Current"); the
-          // full name on hover.
-          <button
-            type="button"
-            className={styles.cardTitle}
-            title={graph.channel}
-            onClick={() => setEditing(true)}
-          >
-            {graph.channel.split("/").at(-1)}
-          </button>
-        )
+        // The channel's last path segment ("BMS/Pack/Current" → "Current"); the
+        // full name on hover.
+        <button
+          type="button"
+          className={styles.cardTitle}
+          title={graph.channel}
+          onClick={() => setEditing(true)}
+        >
+          {graph.channel.split("/").at(-1)}
+        </button>
       }
-      unit={editing ? undefined : unit}
+      unit={unit}
       actions={
         <>
           <IconButton
@@ -322,7 +308,20 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
         </>
       }
     >
-      {missing ? (
+      {/* While changing the channel, the picker takes the chart's place. */}
+      {editing ? (
+        <SensorPicker
+          value={graph.channel}
+          options={options}
+          label="Search channels"
+          autoFocus
+          onPick={(channel) => {
+            actions.setGraphChannel(graph.id, channel);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : missing ? (
         <EmptyState message={`Channel "${graph.channel}" isn't available. Pick another.`} />
       ) : (
         <GraphChart name={graph.channel} unit={unit} height={height} />

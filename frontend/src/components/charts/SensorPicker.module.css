@@ -1,7 +1,14 @@
-/* Sized like the old picker so the Plot Card title and the Add bar keep their layout. */
+/* Fills the card it opens in: the input, then the chips and rows below it. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
 .input {
   width: 100%;
-  max-width: 360px;
   padding: var(--space-1) var(--space-2);
   font: var(--type-body-m);
   color: var(--text-primary);
@@ -10,19 +17,13 @@
   border-radius: var(--radius-sm);
 }
 
-/* Below the input, as tall as there's room for (up to 480px); only the list scrolls. */
-.popover {
+.panel {
   display: flex;
   flex-direction: column;
-  width: 480px;
-  max-width: calc(100vw - var(--space-5));
-  max-height: min(480px, var(--radix-popover-content-available-height));
-  overflow: hidden;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-popover);
-  z-index: 100;
+  background: var(--bg-surface);
+  overflow: hidden;
 }
 
 .chips {
@@ -59,9 +60,9 @@
   border-color: var(--border-brand);
 }
 
+/* Only the rows scroll, so the card grows by at most this much. */
 .list {
-  flex: 1;
-  min-height: 0;
+  max-height: 320px;
   overflow-y: auto;
   padding: var(--space-1) var(--space-2) var(--space-2);
 }

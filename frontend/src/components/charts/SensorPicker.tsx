@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
-import { Popover } from "radix-ui";
 import type { SensorResponse } from "@schemas/sensor.schema";
 import { cx } from "@utils/classNames";
 import styles from "./SensorPicker.module.css";
@@ -43,8 +42,8 @@ function Highlight({ text, term }: { text: string; term: string | undefined }) {
 }
 
 // Channel search: type to filter (every word must appear in the path), narrow by
-// system with the chips, then click a row or use ↑↓ and ↵. Focus stays in the
-// input; the results float below it. Leaving the input cancels.
+// system with the chips, then click a row or use ↑↓ and ↵. The chips and rows sit
+// below the input, inside the card. Focus stays in the input; leaving it cancels.
 export default function SensorPicker({
   value = "",
   options,
@@ -117,114 +116,102 @@ export default function SensorPicker({
 
   let index = 0;
   return (
-    <Popover.Root open modal={false}>
-      <Popover.Anchor asChild>
-        <input
-          className={styles.input}
-          role="combobox"
-          aria-label={label}
-          aria-expanded
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={rows[active] ? optionId(active) : undefined}
-          placeholder={value || label}
-          value={query}
-          autoFocus={autoFocus}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={handleKeyDown}
-          onBlur={() => {
-            setQuery("");
-            onCancel?.();
-          }}
-        />
-      </Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content
-          className={styles.popover}
-          align="start"
-          sideOffset={4}
-          // Focus stays in the input, whose blur closes the picker.
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onCloseAutoFocus={(event) => event.preventDefault()}
-          onInteractOutside={(event) => event.preventDefault()}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <div className={styles.chips} role="group" aria-label="Filter by system">
-            {[ALL, ...systems].map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={cx(styles.chip, key === system && styles.chipOn)}
-                aria-pressed={key === system}
-                disabled={key !== ALL && key !== system && !matchedSystems.has(key)}
-                onClick={() => chooseSystem(key)}
-              >
-                {key}
-              </button>
-            ))}
-          </div>
+    <div className={styles.picker}>
+      <input
+        className={styles.input}
+        role="combobox"
+        aria-label={label}
+        aria-expanded
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={rows[active] ? optionId(active) : undefined}
+        placeholder={value || label}
+        value={query}
+        autoFocus={autoFocus}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActiveIndex(0);
+        }}
+        onKeyDown={handleKeyDown}
+        onBlur={() => {
+          setQuery("");
+          onCancel?.();
+        }}
+      />
+      {/* Clicks here keep focus in the input, whose blur closes the picker. */}
+      <div className={styles.panel} onMouseDown={(event) => event.preventDefault()}>
+        <div className={styles.chips} role="group" aria-label="Filter by system">
+          {[ALL, ...systems].map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={cx(styles.chip, key === system && styles.chipOn)}
+              aria-pressed={key === system}
+              disabled={key !== ALL && key !== system && !matchedSystems.has(key)}
+              onClick={() => chooseSystem(key)}
+            >
+              {key}
+            </button>
+          ))}
+        </div>
 
-          <div id={listId} role="listbox" aria-label={label} className={styles.list}>
-            {groups.map((group) => (
-              <div key={group.key} role="group" aria-label={group.key}>
-                <div className={styles.groupHeader} aria-hidden="true">
-                  <span>{group.key}</span>
-                  <span>
-                    {group.total.toLocaleString()}{" "}
-                    {terms.length ? (group.total === 1 ? "match" : "matches") : "channels"}
-                  </span>
-                </div>
-                {group.rows.map((option) => {
-                  const i = index++;
-                  const { leaf, path } = splitName(option.name);
-                  return (
-                    <div
-                      key={option.name}
-                      id={optionId(i)}
-                      role="option"
-                      aria-selected={i === active}
-                      className={cx(styles.option, i === active && styles.active)}
-                      title={option.name}
-                      onMouseMove={() => i !== active && setActiveIndex(i)}
-                      onClick={() => onPick(option.name)}
-                    >
-                      <span className={styles.text}>
-                        <span className={styles.leaf}>
-                          <Highlight text={leaf} term={terms[0]} />
-                        </span>
-                        {path && <span className={styles.path}>{path}</span>}
-                      </span>
-                      {option.unit && <span className={styles.unit}>{option.unit}</span>}
-                    </div>
-                  );
-                })}
-                {group.total > group.rows.length &&
-                  (system === ALL ? (
-                    <button
-                      type="button"
-                      className={styles.more}
-                      onClick={() => chooseSystem(group.key)}
-                    >
-                      Show all {group.total.toLocaleString()} in {group.key}
-                    </button>
-                  ) : (
-                    <p className={styles.more}>
-                      {(group.total - group.rows.length).toLocaleString()} more: type to narrow
-                    </p>
-                  ))}
+        <div id={listId} role="listbox" aria-label={label} className={styles.list}>
+          {groups.map((group) => (
+            <div key={group.key} role="group" aria-label={group.key}>
+              <div className={styles.groupHeader} aria-hidden="true">
+                <span>{group.key}</span>
+                <span>
+                  {group.total.toLocaleString()}{" "}
+                  {terms.length ? (group.total === 1 ? "match" : "matches") : "channels"}
+                </span>
               </div>
-            ))}
-            {rows.length === 0 && (
-              <p className={styles.empty}>
-                No channels match “{query}”{system !== ALL && ` in ${system}`}.
-              </p>
-            )}
-          </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+              {group.rows.map((option) => {
+                const i = index++;
+                const { leaf, path } = splitName(option.name);
+                return (
+                  <div
+                    key={option.name}
+                    id={optionId(i)}
+                    role="option"
+                    aria-selected={i === active}
+                    className={cx(styles.option, i === active && styles.active)}
+                    title={option.name}
+                    onMouseMove={() => i !== active && setActiveIndex(i)}
+                    onClick={() => onPick(option.name)}
+                  >
+                    <span className={styles.text}>
+                      <span className={styles.leaf}>
+                        <Highlight text={leaf} term={terms[0]} />
+                      </span>
+                      {path && <span className={styles.path}>{path}</span>}
+                    </span>
+                    {option.unit && <span className={styles.unit}>{option.unit}</span>}
+                  </div>
+                );
+              })}
+              {group.total > group.rows.length &&
+                (system === ALL ? (
+                  <button
+                    type="button"
+                    className={styles.more}
+                    onClick={() => chooseSystem(group.key)}
+                  >
+                    Show all {group.total.toLocaleString()} in {group.key}
+                  </button>
+                ) : (
+                  <p className={styles.more}>
+                    {(group.total - group.rows.length).toLocaleString()} more: type to narrow
+                  </p>
+                ))}
+            </div>
+          ))}
+          {rows.length === 0 && (
+            <p className={styles.empty}>
+              No channels match “{query}”{system !== ALL && ` in ${system}`}.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
