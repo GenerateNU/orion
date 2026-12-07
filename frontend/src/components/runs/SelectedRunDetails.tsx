@@ -25,7 +25,7 @@ type SelectedRunDetailsProps = {
 
 // Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
 // once it's loaded), its headline numbers, why it failed, then its main action:
-// Open dashboard when it has data, otherwise RunActions' Queue/Retry pipeline.
+// Open dashboard when it has data, otherwise RunActions' Queue pipeline.
 // While the pipeline is queued or running, the PipelineLoader shows below.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";

@@ -18,50 +18,31 @@ export default function RunActions({ row, isPending, onQueue }: RunActionsProps)
       // SelectedRunDetails shows the PipelineLoader instead.
       return null;
 
+    // SelectedRunDetails shows Retry beside the run's name. A run that failed
+    // after cleaning (e.g. no track) can still be opened.
     case "failed":
-      // SelectedRunDetails shows Retry beside the run's name instead.
-      return null;
+      return row.canOpen ? (
+        <ButtonLink
+          variant="secondary"
+          to="/runs/$runId/dashboard"
+          params={{ runId: row.runId }}
+          aria-label={`Open dashboard for run ${row.runId}`}
+        >
+          Open dashboard <ArrowRight aria-hidden="true" />
+        </ButtonLink>
+      ) : null;
 
     case "not-processed": {
       const label = isPending ? "Queuing…" : "Queue pipeline";
       return (
         <Button
-    case "not-processed":
-      return (
-        <Button
           variant="primary"
           disabled={isPending}
-          aria-label={`${isPending ? "Queuing…" : "Queue pipeline"} for run ${row.runId}`}
+          aria-label={`${label} for run ${row.runId}`}
           onClick={() => onQueue(row.runId)}
         >
-          {isPending ? "Queuing…" : "Queue pipeline"}
+          {label}
         </Button>
-      );
-
-    // A run that failed after cleaning (e.g. no track) can still be opened.
-    case "failed": {
-      const label = isPending ? "Queuing…" : "Retry pipeline";
-      return (
-        <div className={styles.actions}>
-          <Button
-            variant={row.canOpen ? "ghost" : "secondary"}
-            disabled={isPending}
-            aria-label={`${label} for run ${row.runId}`}
-            onClick={() => onQueue(row.runId)}
-          >
-            {label}
-          </Button>
-          {row.canOpen && (
-            <ButtonLink
-              variant="secondary"
-              to="/runs/$runId/dashboard"
-              params={{ runId: row.runId }}
-              aria-label={`Open dashboard for run ${row.runId}`}
-            >
-              Open dashboard <ArrowRight aria-hidden="true" />
-            </ButtonLink>
-          )}
-        </div>
       );
     }
 
