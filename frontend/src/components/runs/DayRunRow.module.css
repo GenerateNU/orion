@@ -22,11 +22,14 @@
   background: var(--bg-hover);
 }
 
+/* The icon and name sit centered in the space left of the duration (auto margins),
+   under DayRunsPanel's "Run" title. */
 .icon {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  margin-left: auto;
   width: 36px;
   height: 36px;
   color: var(--text-brand);
@@ -43,10 +46,12 @@
    width the row has left. */
 .name {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-0-5);
   min-width: 0;
+  margin-right: auto;
 }
 
 .title {
@@ -107,6 +112,7 @@
    DayRunsPanel's column titles. */
 .status {
   display: flex;
+  justify-content: center;
   flex-shrink: 0;
   min-width: 104px;
 }

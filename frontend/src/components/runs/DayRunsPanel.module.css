@@ -50,6 +50,7 @@
 
 .columnRun {
   flex: 1;
+  text-align: center;
 }
 
 .columnDuration {
@@ -61,6 +62,7 @@
 .columnStatus {
   flex-shrink: 0;
   min-width: 104px;
+  text-align: center;
 }
 
 @media (max-width: 520px) {
