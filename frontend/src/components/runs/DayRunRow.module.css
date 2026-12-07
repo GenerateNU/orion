@@ -22,14 +22,11 @@
   background: var(--bg-hover);
 }
 
-/* The icon and name sit centered in the space left of the duration (auto margins),
-   under DayRunsPanel's "Run" title. */
 .icon {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  margin-left: auto;
   width: 36px;
   height: 36px;
   color: var(--text-brand);
@@ -46,12 +43,10 @@
    width the row has left. */
 .name {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1;
   flex-direction: column;
-  align-items: center;
   gap: var(--space-0-5);
   min-width: 0;
-  margin-right: auto;
 }
 
 .title {
@@ -99,20 +94,17 @@
   font: var(--type-data-code);
 }
 
-/* Data/Value. Centered, so an unprocessed run's "—" sits in the middle of where the
-   times are rather than at their left edge. */
+/* Data/Value */
 .duration {
   flex-shrink: 0;
   width: 64px;
   font: var(--type-data-value);
-  text-align: center;
 }
 
 /* Wide enough for the widest badge (NOT PROCESSED), so the columns line up with
    DayRunsPanel's column titles. */
 .status {
   display: flex;
-  justify-content: center;
   flex-shrink: 0;
   min-width: 104px;
 }
