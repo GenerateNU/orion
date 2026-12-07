@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { zoomWindow, type RunTime, type TimeWindow } from "@features/dashboard/utils/time";
 import { wrapPercent } from "@features/dashboard/utils/trackmap";
 import { cx } from "@utils/classNames";
-import { formatDuration } from "@utils/format";
-import type { Series } from "./series";
+import { formatDuration, formatLapTime } from "@utils/format";
+import ChartTooltip, { type ChartTooltipRow } from "./ChartTooltip";
+import { seriesColor, type Series } from "./series";
 import styles from "./TimeSeriesChart.module.css";
 
 const MIN_DRAG_PX = 4;
@@ -62,6 +63,41 @@ const formatX = {
   time: (ms: number) => formatDuration(ms / 1000),
   // Round the loop: a window through the start/finish line reads 95%…0%…5%.
   track: (percent: number) => `${wrapPercent(Math.round(percent))}%`,
+};
+
+// The tooltip's title: the exact x under the cursor (to the hundredth of a second,
+// or a tenth of a percent).
+const formatHoverX = {
+  time: (ms: number) => formatLapTime(ms / 1000),
+  track: (percent: number) => `${wrapPercent(percent).toFixed(1)}%`,
+};
+
+const formatHoverValue = (value: number, unit: string) =>
+  `${value.toLocaleString(undefined, { maximumFractionDigits: 6 })}${unit ? ` ${unit}` : ""}`;
+
+// How near (px, across) the cursor a line's reading must be to count as at it.
+const SNAP_PX = 16;
+
+// Pixels from the pointer to the reading at joined index `at`, with y position `y`.
+const pointerDistance = (chart: uPlot, at: number, y: number) =>
+  Math.hypot(
+    chart.valToPos(chart.data[0][at], "x") - (chart.cursor.left ?? 0),
+    y - (chart.cursor.top ?? 0),
+  );
+
+// What a click pins: the dashed line at the clicked time, and the tooltip with
+// each line's reading there.
+type Hover = {
+  // The clicked time's place in the chart's box; the line is drawn there.
+  left: number;
+  top: number;
+  height: number;
+  // Past the middle of the chart: shown left of the cursor, so it stays inside.
+  flip: boolean;
+  title: string;
+  rows: ChartTooltipRow[];
+  // The readings' places in the chart's box, so a pinned tooltip keeps them haloed.
+  dots: { x: number; y: number; series: Series }[];
 };
 
 // Y labels round to 2 decimals. Ticks closer together than 0.01 (e.g. GPS
@@ -165,6 +201,12 @@ export const TimeSeriesChart = ({
   const windowRef = useRef(shownWindow);
   const markerRef = useRef<HTMLDivElement | null>(null);
   const markerXRef = useRef<number | null>(null);
+  // The readings the pointer is on (highlighted as you move), and the tooltip a
+  // click pins with them: it stays put until the next click or a zoom.
+  const hoverRef = useRef<Hover | null>(null);
+  const [pinned, setPinned] = useState<Hover | null>(null);
+  // Only the chart under the pointer shows it, not every chart sharing its cursor.
+  const pointerInRef = useRef(false);
 
   const callbacksRef = useRef<ChartCallbacks>({});
   const zoomLimitRef = useRef(zoomLimit);
@@ -188,6 +230,9 @@ export const TimeSeriesChart = ({
   const opts = useMemo((): uPlot.Options => {
     // Figma "Data/Axis" (400 11px mono); a canvas font can't read the CSS token itself.
     const axisFont = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()}`;
+    // The color of uPlot series `i` (0 is x): its --data-series-N slot.
+    const seriesCss = (chart: uPlot, i: number) =>
+      cssStyle(chart, `--data-series-${series[i - 1]?.series ?? 1}`);
     return {
       width: 0,
       height: height === "fill" ? 0 : height,
@@ -229,6 +274,18 @@ export const TimeSeriesChart = ({
         sync: { key: `dashboard-${xAxis}` },
         drag: { x: true, y: false, setScale: false },
         bind: { dblclick: () => null },
+        // A line's reading at the cursor is its nearest within SNAP_PX across, so a
+        // line that doesn't reach the cursor (e.g. a lap ending at 95%) gets none,
+        // not its last reading.
+        hover: { prox: SNAP_PX },
+        // Each line's reading at the cursor: a dot in the line's color with a soft
+        // halo of it. Hidden in empty space (.pointsOff).
+        points: {
+          size: 14,
+          width: 4,
+          fill: (chart, i) => seriesCss(chart, i),
+          stroke: (chart, i) => `color-mix(in srgb, ${seriesCss(chart, i)} 30%, transparent)`,
+        },
       },
       series: [
         {},
@@ -245,13 +302,21 @@ export const TimeSeriesChart = ({
         })),
       ],
       hooks: {
-        // Zooming or resizing moves the marker with the plot.
+        // Zooming or resizing moves the marker with the plot, and drops the pinned
+        // tooltip, which would no longer be by its readings.
         setScale: [
           (chart, key) => {
-            if (key === "x") placeMarker(chart, markerRef.current, markerXRef.current, xAxis);
+            if (key !== "x") return;
+            placeMarker(chart, markerRef.current, markerXRef.current, xAxis);
+            setPinned(null);
           },
         ],
-        setSize: [(chart) => placeMarker(chart, markerRef.current, markerXRef.current, xAxis)],
+        setSize: [
+          (chart) => {
+            placeMarker(chart, markerRef.current, markerXRef.current, xAxis);
+            setPinned(null);
+          },
+        ],
         setSelect: [
           (chart) => {
             if (draggingRef.current) {
@@ -268,6 +333,73 @@ export const TimeSeriesChart = ({
             callbacksRef.current.onHoverTime?.(
               idx == null ? null : (chart.data[0][idx] as RunTime),
             );
+            const container = containerRef.current;
+            // Each line's reading at the cursor (uPlot looks past the gaps joined
+            // lines, e.g. compared laps, leave at each other's x values): the tooltip's
+            // rows when a click pins them, and the dots that follow the pointer.
+            const near: { i: number; at: number; value: number; dist: number }[] = [];
+            // Only readings inside the plot: a lap chart's neighbouring laps carry on
+            // just past 0% and 100% (LapSensorChart), and their readings there have
+            // no dot to show.
+            const { min: xMin = -Infinity, max: xMax = Infinity } = chart.scales.x;
+            const pointerOn = idx != null && pointerInRef.current && chart.cursor.left != null;
+            for (let i = 0; pointerOn && i < series.length; i++) {
+              const at = chart.cursor.idxs?.[i + 1];
+              const value = at == null ? null : chart.data[i + 1][at];
+              const x = at == null ? null : chart.data[0][at];
+              if (at == null || value == null || x == null || x < xMin || x > xMax) continue;
+              near.push({
+                i,
+                at,
+                value,
+                dist: pointerDistance(chart, at, chart.valToPos(value, "y")),
+              });
+            }
+            // One per line label: a lap is drawn as up to three series (itself, and the
+            // carry-on of the laps either side, LapSensorChart), but gets one dot and
+            // one row, its reading nearest the pointer.
+            const byLabel = new Map<string, (typeof near)[number]>();
+            for (const reading of near) {
+              const label = series[reading.i].label;
+              const kept = byLabel.get(label);
+              if (!kept || reading.dist < kept.dist) byLabel.set(label, reading);
+            }
+            const readings = [...byLabel.values()].sort((a, b) => a.i - b.i);
+            const shown = new Set(readings.map((reading) => reading.i));
+            // uPlot's dots, one per series in order (series 0, x, has none).
+            chart.over.querySelectorAll(".u-cursor-pt").forEach((dot, j) => {
+              dot.classList.toggle(styles.pointOff, !shown.has(j));
+            });
+            // The reading the pointer is nearest; its time or lap % titles the tooltip.
+            // Every line's dot at the cursor shows as the pointer moves, empty space
+            // or not; none on charts it isn't over.
+            chart.root.classList.toggle(styles.pointsOff, readings.length === 0);
+            // A click pins wherever it is, on a reading or not: the line at the
+            // cursor's time, and each line's reading there (if any).
+            if (!pointerOn || !container) {
+              hoverRef.current = null;
+              return;
+            }
+            const plot = chart.over.getBoundingClientRect();
+            const box = container.getBoundingClientRect();
+            const cursorLeft = chart.cursor.left ?? 0;
+            const left = plot.left - box.left + cursorLeft;
+            hoverRef.current = {
+              left,
+              flip: left > box.width / 2,
+              top: plot.top - box.top,
+              height: plot.height,
+              title: formatHoverX[xAxis](chart.posToVal(cursorLeft, "x")),
+              rows: readings.map(({ i, value }) => {
+                const { label, unit, series: slot = 1 } = series[i];
+                return { series: slot, label, value: formatHoverValue(value, unit) };
+              }),
+              dots: readings.map(({ i, at, value }) => ({
+                x: plot.left - box.left + chart.valToPos(chart.data[0][at], "x"),
+                y: plot.top - box.top + chart.valToPos(value, "y"),
+                series: series[i].series ?? 1,
+              })),
+            };
           },
         ],
       },
@@ -304,15 +436,33 @@ export const TimeSeriesChart = ({
     applyWindow(chart, windowRef.current);
     placeMarker(chart, marker, markerXRef.current, xAxis);
 
-    const onDown = () => {
+    let downAt: { x: number; y: number } | null = null;
+    const onDown = (e: MouseEvent) => {
       draggingRef.current = true;
+      downAt = { x: e.clientX, y: e.clientY };
+    };
+    // A click (not a drag, which zooms) anywhere pins the line and tooltip where
+    // it is; the next click anywhere unpins them.
+    const onClick = (e: MouseEvent) => {
+      const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0;
+      if (moved < MIN_DRAG_PX) setPinned((current) => (current ? null : hoverRef.current));
     };
     const onUp = () => {
       draggingRef.current = false;
     };
     const onDoubleClick = () => callbacksRef.current.onResetWindow?.();
 
+    const onEnter = () => {
+      pointerInRef.current = true;
+    };
+    const onLeave = () => {
+      pointerInRef.current = false;
+      hoverRef.current = null;
+    };
+    chart.over.addEventListener("mouseenter", onEnter);
+    chart.over.addEventListener("mouseleave", onLeave);
     chart.over.addEventListener("mousedown", onDown);
+    chart.over.addEventListener("click", onClick);
     chart.over.addEventListener("dblclick", onDoubleClick);
     window.addEventListener("mouseup", onUp);
 
@@ -365,6 +515,16 @@ export const TimeSeriesChart = ({
     };
   }, [opts, height, wheelZoom, xAxis]);
 
+  // A click anywhere outside the chart closes the pinned tooltip.
+  useEffect(() => {
+    if (!pinned) return;
+    const onDocumentDown = (e: MouseEvent) => {
+      if (!containerRef.current?.contains(e.target as Node)) setPinned(null);
+    };
+    document.addEventListener("mousedown", onDocumentDown);
+    return () => document.removeEventListener("mousedown", onDocumentDown);
+  }, [pinned]);
+
   useEffect(
     () =>
       subscribeMarker?.((x) => {
@@ -382,5 +542,30 @@ export const TimeSeriesChart = ({
     if (chart) applyWindow(chart, shownWindow);
   }, [shownWindow]);
 
-  return <div ref={containerRef} className={cx(styles.chart, height === "fill" && styles.fill)} />;
+  return (
+    <div ref={containerRef} className={cx(styles.chart, height === "fill" && styles.fill)}>
+      {/* Where it was clicked, over the chart uPlot draws in this box. */}
+      {pinned && (
+        <span
+          className={styles.pinnedLine}
+          style={{ left: pinned.left, top: pinned.top, height: pinned.height }}
+        />
+      )}
+      {pinned?.dots.map((dot, i) => (
+        <span
+          key={i}
+          className={styles.pinnedDot}
+          style={{ left: dot.x, top: dot.y, color: seriesColor(dot.series) }}
+        />
+      ))}
+      {pinned && pinned.rows.length > 0 && (
+        <div
+          className={cx(styles.tooltip, pinned.flip && styles.flip)}
+          style={{ left: pinned.left, top: pinned.top }}
+        >
+          <ChartTooltip title={pinned.title} rows={pinned.rows} />
+        </div>
+      )}
+    </div>
+  );
 };
