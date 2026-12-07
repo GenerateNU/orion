@@ -53,9 +53,6 @@ export default function DayRunsPanel({
         <h2 id="day-panel-heading" className={styles.heading}>
           {formatDayHeading(day)}
         </h2>
-        {runs.length > 0 && (
-          <p className={styles.description}>{plural(runs.length)} · Click a run to see stats</p>
-        )}
       </div>
 
       {search}
