@@ -10,7 +10,7 @@ import styles from "./DayRunsPanel.module.css";
 type DayRunsPanelProps = {
   day: DayKey;
   // The day's runs: ready, then in the pipeline, not processed and failed, each
-  // earliest first (utils/runRows sortByStatus).
+  // earliest first (utils/calendar groupRunsByDay).
   runs: readonly RunRow[];
   selectedRunId: string | null;
   pendingRunId: string | null;

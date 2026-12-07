@@ -38,7 +38,8 @@ function useLineCount() {
 
 type MonthCalendarProps = {
   month: MonthKey;
-  // Runs by local day, each day earliest first (utils/calendar groupRunsByDay).
+  // Runs by local day, each day by status then earliest first (utils/calendar
+  // groupRunsByDay).
   runsByDay: ReadonlyMap<DayKey, readonly RunRow[]>;
   selectedDay: DayKey | null;
   today: DayKey;

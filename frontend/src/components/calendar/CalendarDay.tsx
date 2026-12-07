@@ -7,7 +7,7 @@ import styles from "./CalendarDay.module.css";
 
 type CalendarDayProps = {
   day: Day;
-  // That day's runs, earliest first.
+  // That day's runs, by status then earliest first (utils/calendar groupRunsByDay).
   runs: readonly RunRow[];
   selected: boolean;
   isToday: boolean;

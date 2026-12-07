@@ -42,8 +42,8 @@ type RunRowSources = {
   jobs: PipelineRunResponse[] | undefined;
 };
 
-// The day panel's order: ready runs first, then ones in the pipeline (they're on
-// their way to ready), then not processed, then failed.
+// A day's runs, in the calendar and the day panel: ready first, then the ones in
+// the pipeline (on their way to ready), then not processed, then failed.
 const STATUS_ORDER: Record<RunStatus, number> = {
   loaded: 0,
   processing: 1,
@@ -52,9 +52,9 @@ const STATUS_ORDER: Record<RunStatus, number> = {
   failed: 4,
 };
 
-// `rows` by status (STATUS_ORDER), keeping their order within a status. A new array.
-export const sortByStatus = (rows: readonly RunRow[]): RunRow[] =>
-  [...rows].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+// Sort comparator by STATUS_ORDER; 0 for two runs of the same status.
+export const compareStatus = (a: RunRow, b: RunRow): number =>
+  STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
 
 // The latest job wins: a failed re-run means the stored data may be incomplete.
 function statusFor(latestJob: PipelineRunResponse | null, isProcessed: boolean): RunStatus {
