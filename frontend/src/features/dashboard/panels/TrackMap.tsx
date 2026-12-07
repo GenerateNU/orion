@@ -623,14 +623,8 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
         onLostPointerCapture={handlePointerUp}
       />
 
-      <div className={styles.footer}>
-        <p className={styles.hint}>
-          {shownApplied
-            ? "Drag the arrow to move the window. Drag a handle to resize"
-            : "Drag the car or click the track to select a window"}
-          {zoomable && " · scroll to zoom · drag empty space to pan"}
-        </p>
-        {zoomable && (
+      {zoomable && (
+        <div className={styles.footer}>
           <div className={styles.zoomButtons}>
             <IconButton
               label="Zoom in"
@@ -649,8 +643,8 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
               <Scan />
             </IconButton>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
