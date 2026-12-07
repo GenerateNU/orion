@@ -10,14 +10,17 @@
   border-radius: var(--radius-lg);
 }
 
+/* The title never shrinks: when it's too long for one row, the readout and
+   actions wrap to the row below. */
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
 .title {
-  min-width: 0;
+  flex-shrink: 0;
   margin: 0;
   font: var(--type-heading-h3);
 }

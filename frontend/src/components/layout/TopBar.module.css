@@ -23,6 +23,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-primary);
+  text-decoration: none;
 }
 
 /* Above the car, on the bar's background, so a lapping car comes back in from

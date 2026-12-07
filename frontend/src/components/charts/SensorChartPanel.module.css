@@ -178,15 +178,13 @@
 }
 
 /* The Plot Card's title (Heading/H3) as a button: same text, a hover background
-   that reaches past it without moving it. */
+   that reaches past it without moving it. The whole channel name, on one line
+   (PlotCard moves the rest of the header down to make room). */
 .cardTitle {
-  max-width: 100%;
   padding: 0 var(--space-1);
   margin-left: calc(-1 * var(--space-1));
-  overflow: hidden;
   font: inherit;
   color: inherit;
-  text-overflow: ellipsis;
   white-space: nowrap;
   background: transparent;
   border: none;

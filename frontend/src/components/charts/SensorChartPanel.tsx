@@ -285,13 +285,15 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
             onCancel={() => setEditing(false)}
           />
         ) : (
+          // The channel's last path segment ("BMS/Pack/Current" → "Current"); the
+          // full name on hover.
           <button
             type="button"
             className={styles.cardTitle}
-            title="Change channel"
+            title={graph.channel}
             onClick={() => setEditing(true)}
           >
-            {graph.channel}
+            {graph.channel.split("/").at(-1)}
           </button>
         )
       }

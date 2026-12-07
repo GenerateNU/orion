@@ -126,7 +126,7 @@ export const formatRunTime = (row: RunRow) => {
 };
 
 // "Aug 15, 2026, 09:48"
-export const formatRunDateTime = (row: RunRow) => {
+export const formatRunDateTime = (row: Pick<RunRow, "time">) => {
   const date = runDate(row);
   return date ? dateTimeFormat.format(date) : "No date";
 };
