@@ -5,7 +5,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 
 from orion_core.models.penelope import data_table, data_type_table, run_table
 
@@ -28,6 +28,14 @@ def select_readings(
     if data_type_names is not None:
         stmt = stmt.where(data_table.c.dataTypeName.in_(list(data_type_names)))
     return stmt.limit(limit) if limit else stmt
+
+
+def select_reading_span(run_id: str) -> Select[*tuple[Any, ...]]:
+    """The run's first and last reading times (`start`, `end`), over every tag."""
+    return select(
+        func.min(data_table.c.time).label("start"),
+        func.max(data_table.c.time).label("end"),
+    ).where(data_table.c.runId == run_id)
 
 
 def select_readings_between(

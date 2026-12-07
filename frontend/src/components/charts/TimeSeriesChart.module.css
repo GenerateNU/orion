@@ -1,4 +1,5 @@
 .chart {
+  position: relative;
   width: 100%;
 }
 
@@ -23,6 +24,53 @@
   position: absolute;
   top: 0;
   bottom: 0;
+  width: 0;
+  border-right: 1px dashed var(--data-cursor);
+  pointer-events: none;
+}
+
+/* The readings a click pinned (ChartTooltip), just right of where it was clicked at
+   the top of the plot (left of it past the middle, .flip); never in the way of the
+   pointer. */
+.tooltip {
+  position: absolute;
+  z-index: 10;
+  margin-left: var(--space-2);
+  pointer-events: none;
+}
+
+.flip {
+  margin-left: calc(-1 * var(--space-2));
+  transform: translateX(-100%);
+}
+
+/* The pointer isn't on a reading (empty space): no cursor dots. pointOff: a
+   series whose lap already has a dot. */
+.pointsOff :global(.u-cursor-pt),
+.pointOff {
+  display: none;
+}
+
+/* A pinned reading keeps its halo (as uPlot's cursor dot, .u-cursor-pt): the
+   line's color (currentColor) with a soft ring of it. */
+.pinnedDot {
+  position: absolute;
+  z-index: 9;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  background-clip: padding-box;
+  border: 4px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The time a click pinned: the cursor's dashed line, left where it was. */
+.pinnedLine {
+  position: absolute;
+  z-index: 8;
   width: 0;
   border-right: 1px dashed var(--data-cursor);
   pointer-events: none;

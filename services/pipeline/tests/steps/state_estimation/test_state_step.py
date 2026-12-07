@@ -2,10 +2,14 @@ from unittest.mock import Mock
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from orion_core.models.orion import EstimatedCarState
 from orion_pipeline.runner.run_context import RunContext
-from orion_pipeline.steps.state_estimation.state_step import StateStep
+from orion_pipeline.steps.state_estimation.state_step import (
+    StateEstimationError,
+    StateStep,
+)
 
 T0 = pd.Timestamp("2026-01-01")
 LAT0, LON0 = 42.0, -71.0
@@ -35,8 +39,28 @@ def test_transform_makes_estimated_car_state_rows():
     assert np.allclose(rows["longitude"], LON0)
 
 
-def test_transform_writes_nothing_before_the_filter_starts():
-    rows = transform(gps(0, 0.0))
+def speed(ms: int, mph: float) -> tuple:
+    return (T0 + pd.Timedelta(milliseconds=ms), "vcu_speed", [mph])
 
-    assert rows.empty
-    assert set(rows.columns) == {c.name for c in EstimatedCarState.__table__.columns}
+
+def test_transform_fails_without_gps_fixes():
+    with pytest.raises(StateEstimationError, match="didn't record any locations"):
+        transform(speed(0, 30.0), speed(10, 30.0))
+
+
+def test_transform_fails_on_a_run_with_no_readings():
+    with pytest.raises(StateEstimationError, match="didn't record any locations"):
+        transform()
+
+
+def test_transform_fails_when_fixes_are_too_far_apart_in_time():
+    # Each fix is stale by the next, so no two can give a heading
+    with pytest.raises(StateEstimationError, match=r"too rarely \(more than 5 seconds"):
+        transform(gps(0, 0.0), gps(6000, 20.0), gps(12000, 40.0))
+
+
+def test_transform_fails_when_the_car_never_moves_far_enough():
+    with pytest.raises(
+        StateEstimationError, match=r"slower than about 4\.5 mph.*still open it"
+    ):
+        transform(gps(0, 0.0), gps(1000, 2.0), gps(2000, 4.0))

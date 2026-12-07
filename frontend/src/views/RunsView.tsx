@@ -177,7 +177,7 @@ export default function RunsView() {
 
       {!runRowsError && penelopeRunsError && (
         <Notice tone="warning" title="Penelope is unavailable">
-          Only processed runs are shown. {describeError(penelopeRunsError)}
+          Only runs in Orion are shown. {describeError(penelopeRunsError)}
         </Notice>
       )}
       {!runRowsError && runsError && (

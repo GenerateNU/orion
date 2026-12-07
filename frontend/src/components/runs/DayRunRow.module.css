@@ -22,6 +22,21 @@
   background: var(--bg-hover);
 }
 
+/* Failed runs are grayed out; the badge stays red. */
+.failed .runName,
+.failed .duration {
+  color: var(--text-muted);
+}
+
+.failed .time {
+  color: var(--text-disabled);
+}
+
+.failed .icon {
+  color: var(--text-disabled);
+  background: var(--bg-active);
+}
+
 .icon {
   display: flex;
   align-items: center;

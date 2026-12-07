@@ -1,6 +1,7 @@
 import { Children, type ComponentPropsWithRef, type ReactNode } from "react";
-import { createLink, type LinkComponent } from "@tanstack/react-router";
+import { createLink, Link, type LinkComponent } from "@tanstack/react-router";
 import { cx } from "@utils/classNames";
+import type { RunsSearch } from "@utils/runsSearchParams";
 import RaceCar from "./RaceCar";
 import styles from "./TopBar.module.css";
 
@@ -13,18 +14,26 @@ type TopBarProps = {
   // Every so often the logo's car drives a lap of the bar and parks again. Only the
   // Runs calendar turns this on; elsewhere the car stays parked.
   lap?: boolean;
+  // Where on the Runs calendar the logo links to; absent means today.
+  logoSearch?: RunsSearch;
   className?: string;
 };
 
 // Figma "Top Bar": the Orion logo (wordmark, then the race car parked on its
-// baseline), then page navigation, then actions.
-export default function TopBar({ children, actions, lap = false, className }: TopBarProps) {
+// baseline), linking to the Runs calendar, then page navigation, then actions.
+export default function TopBar({
+  children,
+  actions,
+  lap = false,
+  logoSearch = {},
+  className,
+}: TopBarProps) {
   return (
     <header className={cx(styles.topBar, lap && styles.lapping, className)}>
-      <span className={styles.logo}>
+      <Link to="/runs" search={logoSearch} className={styles.logo}>
         <span className={styles.wordmark}>Orion</span>
         <RaceCar className={styles.car} />
-      </span>
+      </Link>
       {children && <span className={styles.divider} aria-hidden="true" />}
       {children}
       {actions && <div className={styles.actions}>{actions}</div>}

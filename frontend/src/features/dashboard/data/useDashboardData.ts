@@ -91,22 +91,32 @@ export const useLapMode = (): boolean | undefined => {
   return selectedLaps.length > 0 ? true : undefined;
 };
 
-const hasAnyLapPercent = (data: StateDataResponse) =>
-  data.lap_percent.some((percent) => percent !== null);
-
-// Whether any of the run's positions has a lap percent; undefined while loading.
-// Reads the whole-run positions the track map loads (the same request and cache
-// entry as useRunPositions("overview")), so it costs no extra request.
-const useRunHasLapPercents = (): boolean | undefined => {
+// A fact about the run's positions, from the track map's request (no extra fetch).
+const useRunPositionsFact = (select: (data: StateDataResponse) => boolean) => {
   const { runId, timeline } = useDashboardRun();
   const range = useMemo(
     () => (timeline ? toIsoRange(timeline, null, "naive") : undefined),
     [timeline],
   );
-  const { stateData, stateDataError } = useStateEstimation(runId, range, {
-    select: hasAnyLapPercent,
-  });
+  return useStateEstimation(runId, range, { select });
+};
+
+const hasAnyLapPercent = (data: StateDataResponse) =>
+  data.lap_percent.some((percent) => percent !== null);
+
+// Whether any of the run's positions has a lap percent; undefined while loading.
+const useRunHasLapPercents = (): boolean | undefined => {
+  const { stateData, stateDataError } = useRunPositionsFact(hasAnyLapPercent);
   return stateDataError ? false : stateData;
+};
+
+const hasAnyPosition = (data: StateDataResponse) => data.time.length > 0;
+
+// Whether the run has a track; undefined while loading. True on an error, so the
+// track map stays to show it.
+export const useRunHasPositions = (): boolean | undefined => {
+  const { stateData, stateDataError } = useRunPositionsFact(hasAnyPosition);
+  return stateDataError ? true : stateData;
 };
 
 // Lap mode's track: the run's ideal lap, the line lap percents are measured along.

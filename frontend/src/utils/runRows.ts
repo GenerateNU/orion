@@ -15,19 +15,38 @@ export type RunRow = {
   time: string | null;
   durationS: number | null;
   status: RunStatus;
-  // The run is in OrionDB, so its dashboard can be opened.
+  // The clean step has finished (bounds set), so the dashboard opens, even if a
+  // later step failed.
   canOpen: boolean;
+  // In OrionDB, so it can be renamed.
+  inOrion: boolean;
   latestJob: PipelineRunResponse | null;
+  // Why the latest job failed; set only while status is "failed".
+  failureReason: string | null;
   // 1-based position in the pipeline queue; set only while status is "queued".
   queuePosition: number | null;
 };
 
 type RunRowSources = {
   penelopeRuns: PenelopeRunResponse[] | undefined;
-  processedRuns: RunResponse[] | undefined;
+  // Every OrionDB run (GET /runs).
+  orionRuns: RunResponse[] | undefined;
   // Newest first, as GET /pipeline/runs returns them.
   jobs: PipelineRunResponse[] | undefined;
 };
+
+// A day's order: ready, in the pipeline, not processed, failed.
+const STATUS_ORDER: Record<RunStatus, number> = {
+  loaded: 0,
+  processing: 1,
+  queued: 2,
+  "not-processed": 3,
+  failed: 4,
+};
+
+// Sorts runs by STATUS_ORDER.
+export const compareStatus = (a: RunRow, b: RunRow): number =>
+  STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
 
 // The latest job wins: a failed re-run means the stored data may be incomplete.
 function statusFor(latestJob: PipelineRunResponse | null, isProcessed: boolean): RunStatus {
@@ -44,10 +63,10 @@ function statusFor(latestJob: PipelineRunResponse | null, isProcessed: boolean):
 }
 
 // Every source is optional so the table still lists what it can when one is down
-// (e.g. Penelope off the VPN still leaves the processed runs).
+// (e.g. Penelope off the VPN still leaves the OrionDB runs).
 export function buildRunRows({
   penelopeRuns = [],
-  processedRuns = [],
+  orionRuns = [],
   jobs = [],
 }: RunRowSources): RunRow[] {
   const latestJobs = new Map<string, PipelineRunResponse>();
@@ -63,14 +82,15 @@ export function buildRunRows({
     .forEach((job, index) => queuePositions.set(job.run_id, index + 1));
 
   const penelopeById = new Map(penelopeRuns.map((run) => [run.run_id, run]));
-  const processedById = new Map(processedRuns.map((run) => [run.run_id, run]));
-  const runIds = new Set([...penelopeById.keys(), ...processedById.keys()]);
+  const orionById = new Map(orionRuns.map((run) => [run.run_id, run]));
+  const runIds = new Set([...penelopeById.keys(), ...orionById.keys()]);
 
   const rows = [...runIds].map((runId): RunRow => {
     const penelopeRun = penelopeById.get(runId);
-    const run = processedById.get(runId) ?? null;
+    const run = orionById.get(runId) ?? null;
     const latestJob = latestJobs.get(runId) ?? null;
-    const status = statusFor(latestJob, run !== null || penelopeRun?.processed === true);
+    const canOpen = run?.start_time != null;
+    const status = statusFor(latestJob, canOpen || penelopeRun?.processed === true);
 
     return {
       runId,
@@ -78,8 +98,14 @@ export function buildRunRows({
       time: penelopeRun?.time ?? run?.run_time ?? run?.start_time ?? null,
       durationS: run?.duration_s ?? null,
       status,
-      canOpen: run !== null,
+      canOpen,
+      inOrion: run !== null,
       latestJob,
+      failureReason:
+        status === "failed"
+          ? (latestJob?.error ??
+            "Something went wrong while processing this run. Try running it again.")
+          : null,
       queuePosition: status === "queued" ? (queuePositions.get(runId) ?? null) : null,
     };
   });

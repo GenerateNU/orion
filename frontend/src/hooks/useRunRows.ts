@@ -1,12 +1,10 @@
 import { useMemo } from "react";
 import type { PipelineRunFilters } from "@schemas/pipeline.schema";
-import type { RunListFilters } from "@schemas/run.schema";
 import { usePenelopeRuns } from "@hooks/usePenelopeRuns";
 import { usePipelineRuns } from "@hooks/usePipelineRuns";
 import { useRuns } from "@hooks/useRuns";
 import { buildRunRows } from "@utils/runRows";
 
-const PROCESSED_ONLY: RunListFilters = { processed: true };
 // The backend maximum; enough to cover every queued/running job and recent failures.
 const RECENT_JOBS: PipelineRunFilters = { limit: 200 };
 
@@ -14,11 +12,12 @@ const RECENT_JOBS: PipelineRunFilters = { limit: 200 };
 // One failed source doesn't hide the others; each error is returned separately.
 export const useRunRows = () => {
   const { penelopeRuns, penelopeRunsIsLoading, penelopeRunsError } = usePenelopeRuns();
-  const { runs, runsIsLoading, runsError } = useRuns(PROCESSED_ONLY);
+  // Every OrionDB run, so ones that can't be opened can still be renamed.
+  const { runs, runsIsLoading, runsError } = useRuns();
   const { pipelineRuns, pipelineRunsIsLoading, pipelineRunsError } = usePipelineRuns(RECENT_JOBS);
 
   const runRows = useMemo(
-    () => buildRunRows({ penelopeRuns, processedRuns: runs, jobs: pipelineRuns }),
+    () => buildRunRows({ penelopeRuns, orionRuns: runs, jobs: pipelineRuns }),
     [penelopeRuns, runs, pipelineRuns],
   );
 

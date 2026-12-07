@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
-import PipelineLoader from "@components/runs/PipelineLoader";
+import PipelineLoader, { type PipelineLoaderState } from "@components/runs/PipelineLoader";
 import RunActions from "@components/runs/RunActions";
 import RunTitle from "@components/runs/RunTitle";
 import Button, { ButtonLink } from "@components/ui/Button";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
 import { runName } from "@utils/calendar";
-import { formatDuration, formatLapTime } from "@utils/format";
+import { formatLapTime } from "@utils/format";
 import type { RunRow } from "@utils/runRows";
 import styles from "./SelectedRunDetails.module.css";
 
-// How long the loader stays after the job succeeds: the car's 0.7s zoom off past
-// the flag (PipelineLoader.module.css), then a beat with every tile lit.
-const FINISH_MS = 1000;
+// How long the loader stays after the job ends, so its finish plays out: done is
+// over by 1.7s, failed by 6.1s (the .done / .failed timelines in
+// PipelineLoader.module.css).
+const ENDING_MS = { done: 1800, failed: 6200 };
 
 type SelectedRunDetailsProps = {
   row: RunRow;
@@ -23,26 +24,34 @@ type SelectedRunDetailsProps = {
 };
 
 // Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
-// once it's loaded, or Retry if its job failed), its headline numbers, then its main
-// action: Open dashboard when it has data, otherwise RunActions' Queue pipeline.
-// While the pipeline is queued or running, the PipelineLoader shows below; a re-run
-// keeps its stats and Open dashboard.
+// once it's loaded), its headline numbers, why it failed, then its main action:
+// Open dashboard when it has data, otherwise RunActions' Queue/Retry pipeline.
+// While the pipeline is queued or running, the PipelineLoader shows below.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";
 
-  // When this run's job succeeds, the loader stays a moment for the car to zoom off.
-  // Not when another run is picked, or when the job failed.
+  // When this run's job ends, the loader stays a moment: the car zooms off if it
+  // succeeded, blows up if it failed. Not when another run is picked.
   const [previous, setPrevious] = useState({ runId: row.runId, isRunning });
-  const [finishing, setFinishing] = useState(false);
+  const [ending, setEnding] = useState<"done" | "failed" | null>(null);
   if (previous.runId !== row.runId || previous.isRunning !== isRunning) {
     setPrevious({ runId: row.runId, isRunning });
-    setFinishing(previous.runId === row.runId && previous.isRunning && row.status === "loaded");
+    const ended = previous.runId === row.runId && previous.isRunning;
+    setEnding(
+      ended && row.status === "loaded"
+        ? "done"
+        : ended && row.status === "failed"
+          ? "failed"
+          : null,
+    );
   }
   useEffect(() => {
-    if (!finishing) return;
-    const timer = setTimeout(() => setFinishing(false), FINISH_MS);
+    if (!ending) return;
+    const timer = setTimeout(() => setEnding(null), ENDING_MS[ending]);
     return () => clearTimeout(timer);
-  }, [finishing]);
+  }, [ending]);
+  const loaderState: PipelineLoaderState | null =
+    ending ?? (row.status === "queued" ? "queued" : row.status === "processing" ? "running" : null);
 
   // Only runs in OrionDB have laps; others would 404.
   const { lapSummary, lapSummaryIsLoading, lapSummaryError } = useRunLapSummary(row.runId, {
@@ -52,9 +61,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
     ? "Loading…"
     : lapSummaryError
       ? "Couldn't load laps"
-      : !row.canOpen || lapSummary?.lap_count === 0
-        ? "No laps detected"
-        : undefined;
+      : undefined;
 
   // Re-run and Retry share the header spot; Retry when the last job failed.
   const retryLabel = row.status === "failed" ? "Retry" : "Re-run";
@@ -66,7 +73,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
         <RunTitle
           key={row.runId}
           run={row}
-          canRename={row.canOpen}
+          canRename={row.inOrion}
           as="h3"
           id="selected-run-heading"
           className={styles.title}
@@ -85,20 +92,27 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
         )}
       </div>
       <div className={styles.stats}>
-        <StatTile size="sm" label="Duration" value={formatDuration(row.durationS)} />
         <StatTile
           size="sm"
           label="Laps"
-          value={lapSummary ? String(lapSummary.lap_count) : "—"}
+          value={lapSummary?.lap_count ? String(lapSummary.lap_count) : "—"}
           note={lapsNote}
         />
         <StatTile
           size="sm"
-          label="Best lap"
+          label={
+            lapSummary?.best_lap_id != null
+              ? `Best lap · Lap ${lapSummary.best_lap_id}`
+              : "Best lap"
+          }
           value={formatLapTime(lapSummary?.best_lap_time_s ?? null)}
-          note={lapSummary?.best_lap_id != null ? `Lap ${lapSummary.best_lap_id}` : undefined}
         />
       </div>
+      {row.failureReason && (
+        <p className={styles.failure} role="note">
+          {row.failureReason}
+        </p>
+      )}
       {row.status === "loaded" || (isRunning && row.canOpen) ? (
         <div className={styles.action}>
           <ButtonLink
@@ -117,11 +131,11 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           </div>
         )
       )}
-      {(isRunning || finishing) && (
+      {loaderState && (
         <PipelineLoader
           label={`${row.status === "queued" ? "Queued" : "Processing"}: ${runName(row)}`}
           detail={row.queuePosition !== null ? `· #${row.queuePosition} in queue` : undefined}
-          finished={finishing}
+          state={loaderState}
         />
       )}
     </section>

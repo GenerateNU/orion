@@ -1,23 +1,40 @@
+/* A one-row grid so the finish can fold its height to nothing (1fr -> 0fr). */
 .loader {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-rows: 1fr;
   width: 100%;
 }
 
-/* Body/M */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+/* Body/M, under the bar and centred on the tiles (not the flag). */
 .text {
   margin: 0;
+  padding-right: calc(24px + var(--space-1));
   font: var(--type-body-m);
+  text-align: center;
   color: var(--text-muted);
+}
+
+.done .text {
+  color: var(--text-primary);
+}
+
+.failed .text {
+  color: var(--status-error);
 }
 
 .detail {
   font: var(--type-data-code);
 }
 
-/* The car (84px wide) rides on the tiles; the flag sits under its finish. Clipped
-   sideways so the car vanishes past the flag without scrolling the panel. */
+/* The car (84px wide) rides on the tiles; the flag sits right after the last tile.
+   Clipped sideways so the car vanishes past the flag without scrolling the panel. */
 .track {
   position: relative;
   height: 40px;
@@ -32,38 +49,43 @@
   width: 24px;
   height: 8px;
   background: repeating-conic-gradient(var(--text-primary) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+  transform-origin: bottom center;
 }
 
-/* How far along the lane the car is. Registered so it can transition, and so the
-   car and the lit tiles below move together. */
-@property --pos {
-  syntax: "<percentage>";
+/* How far along the lane the car is, 0 to 1. Registered so it can transition, and
+   so the car, the lit tiles and the effects below move together. */
+@property --p {
+  syntax: "<number>";
   inherits: true;
-  initial-value: 0%;
+  initial-value: 0;
 }
 
-/* The car's left edge travels the lane, so at 100% its nose reaches the flag.
-   From the start (@starting-style) it creeps toward 90% over two minutes, slowing
-   as it goes, and waits there. */
+/* How far the red fill reaches past the car's left edge (see .lit). */
+@property --lead {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* The lane is the tiles, ending one gap before the flag. At 1 the car's nose
+   reaches the end of the last tile. Running: from the start (@starting-style, or
+   from the grid once a queued job starts) it creeps toward 0.9 over two minutes,
+   slowing as it goes, and waits there. */
 .lane {
-  --pos: 90%;
+  --p: 0.9;
+  --lead: 42px;
   position: absolute;
-  inset: 0 84px 0 0;
-  transition: --pos 120s cubic-bezier(0.2, 0.6, 0.35, 1);
+  inset: 0 calc(24px + var(--space-1)) 0 0;
+  transition:
+    --p 120s cubic-bezier(0.2, 0.6, 0.35, 1),
+    --lead 0.5s ease-out;
 }
 
 @starting-style {
   .lane {
-    --pos: 0%;
+    --p: 0;
+    --lead: 0px;
   }
-}
-
-/* The job is done: from wherever it got to, the car accelerates hard past the flag
-   and off the edge (200% of the lane clears the track even when it's narrow); the
-   lit tiles fill in behind it. */
-.finished {
-  --pos: 200%;
-  transition: --pos 0.7s cubic-bezier(0.6, 0, 1, 0.4);
 }
 
 .tiles {
@@ -82,9 +104,11 @@
   border-radius: var(--radius-xs);
 }
 
-/* The same tiles in red, revealed up to the car. */
+/* The same tiles in red, revealed up to the middle of the car: the car's left edge
+   plus --lead, which is 0 while queued (no progress yet) and catches up to half the
+   car (42px) within moments of the car starting to move. */
 .lit {
-  clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+  clip-path: inset(0 calc(100% - var(--p) * (100% - 84px) - var(--lead)) 0 0);
 }
 
 .lit span {
@@ -94,19 +118,534 @@
 .car {
   position: absolute;
   bottom: 9px;
-  left: var(--pos);
+  left: calc(var(--p) * (100% - 84px));
   width: 84px;
   height: 27px;
 }
 
-/* No motion: the car waits at the start, then appears at the flag when done. */
+/* Effects exist only in the states that use them. */
+.lights,
+.smoke,
+.puff,
+.blast,
+.ring,
+.wheelOff,
+.confetti {
+  display: none;
+}
+
+/* ==================== Queued: idling on the grid ==================== */
+
+/* The car stays at the start, wheels still, engine rumbling. */
+.queued .lane {
+  --p: 0;
+  --lead: 0px;
+  transition: none;
+}
+
+.queued .car {
+  animation: idle 0.14s steps(2) infinite;
+}
+
+.queued .car * {
+  animation-play-state: paused;
+}
+
+@keyframes idle {
+  to {
+    transform: translateY(-0.5px);
+  }
+}
+
+/* Three start lights just ahead of the car, lighting up one by one, then going
+   dark together, over and over: still waiting for the green. */
+.queued .lights {
+  position: absolute;
+  bottom: 16px;
+  left: calc(84px + var(--space-2));
+  display: flex;
+  gap: 4px;
+}
+
+.lights span {
+  width: 7px;
+  height: 7px;
+  background: var(--border-subtle);
+  border-radius: 50%;
+  animation: light 1.8s infinite;
+}
+
+.lights span:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.lights span:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+@keyframes light {
+  0%,
+  100% {
+    background: var(--border-subtle);
+    box-shadow: none;
+  }
+  10%,
+  60% {
+    background: var(--accent-red);
+    box-shadow: 0 0 6px var(--accent-red);
+  }
+  70% {
+    background: var(--border-subtle);
+    box-shadow: none;
+  }
+}
+
+/* ==================== Done: across the line ==================== */
+
+/* Timeline (ENDING_MS.done in SelectedRunDetails covers it):
+     0–0.7s    the car zooms off past the flag, trailing smoke
+     0.35–1.3s confetti bursts from the flag
+     1.2–1.7s  the loader fades and folds away */
+.done {
+  animation: leave 0.5s ease-in-out 1.2s forwards;
+}
+
+/* The negative margin also takes back the parent's gap (SelectedRunDetails'
+   --space-3), so nothing jumps when the loader is unmounted. */
+@keyframes leave {
+  to {
+    grid-template-rows: 0fr;
+    margin-top: calc(-1 * var(--space-3));
+    opacity: 0;
+  }
+}
+
+/* From wherever it got to, the car accelerates hard past the flag and off the edge
+   (3 lanes clears the track even when it's narrow); the lit tiles fill in behind. */
+.done .lane {
+  --p: 3;
+  transition: --p 0.7s cubic-bezier(0.6, 0, 1, 0.4);
+}
+
+.done .flag {
+  animation: flag-pop 0.45s ease-out 0.3s;
+}
+
+@keyframes flag-pop {
+  40% {
+    transform: scale(1.5);
+  }
+}
+
+/* A smoke streak from 0.85 of the lane to the car's tail: it stretches as the car
+   dashes off, then hangs, rises and thins out. */
+.done .smoke {
+  position: absolute;
+  bottom: 10px;
+  left: calc(0.85 * (100% - 84px));
+  display: block;
+  width: max(0px, calc((var(--p) - 0.85) * (100% - 84px)));
+  height: 12px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--text-muted) 80%, transparent)
+  );
+  border-radius: 999px;
+  animation: smoke 1.8s ease-out both;
+}
+
+@keyframes smoke {
+  0% {
+    opacity: 0;
+    filter: blur(1px);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(7px);
+    transform: translateY(-10px) scaleY(2.5);
+  }
+}
+
+/* Puffs billow where the car's tail passes near the flag. */
+.done .puff {
+  position: absolute;
+  bottom: 8px;
+  left: calc((0.85 + var(--at)) * (100% - 84px));
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: color-mix(in srgb, var(--text-muted) 70%, transparent);
+  border-radius: 50%;
+  animation: puff 1.1s ease-out var(--delay) both;
+}
+
+@keyframes puff {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translate(-6px, -12px) scale(2);
+  }
+}
+
+/* Confetti bursts from the top of the flag (past the lane's end) as the car
+   crosses, then falls. */
+.done .confetti {
+  position: absolute;
+  right: calc(-1 * var(--space-1) - 12px);
+  bottom: 8px;
+  display: block;
+}
+
+.confetti span {
+  position: absolute;
+  width: 5px;
+  height: 8px;
+  border-radius: 1px;
+  animation: confetti 1s cubic-bezier(0.2, 0.7, 0.4, 1) 0.35s both;
+}
+
+.confetti span:nth-child(4n + 1) {
+  background: var(--accent-red);
+}
+
+.confetti span:nth-child(4n + 2) {
+  background: var(--accent-gold);
+}
+
+.confetti span:nth-child(4n + 3) {
+  background: var(--status-success);
+}
+
+.confetti span:nth-child(4n) {
+  background: var(--status-info);
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  8% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * var(--flip, 1)), var(--y)) rotate(var(--r));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * var(--flip, 1) * 1.2), calc(var(--y) + 24px))
+      rotate(calc(var(--r) * 1.5));
+  }
+}
+
+/* ==================== Failed: engine failure ==================== */
+
+.failed {
+  animation: leave 0.5s ease-in-out 5.6s forwards;
+}
+
+/* Every crash effect is placed at the middle of the car, wherever it got to. Set
+   on the lane, where --p lives. */
+.failed .lane {
+  --crash-x: calc(var(--p) * (100% - 84px) + 42px);
+}
+
+/* Timeline (ENDING_MS.failed in SelectedRunDetails covers it):
+     0–0.9s    the engine overheats: the car shakes harder and harder, flashing hot,
+               smoke pouring out
+     0.9s      it blows apart: the car vanishes in a fireball and a shockwave, the
+               bar quakes, both wheels fly off, debris scatters, the smoke clears;
+               nothing is left but the (now grey) tiles
+     to 5.6s   the broken bar and the error message hold, so it can be read
+     5.6–6.1s  the loader (bar and message together) fades and folds away */
+.failed .car {
+  animation:
+    overheat 0.9s ease-in,
+    blow-apart 0.12s ease-out 0.9s forwards;
+}
+
+.failed .car * {
+  animation-play-state: paused;
+}
+
+@keyframes overheat {
+  0%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  10%,
+  40%,
+  70% {
+    transform: translate(-1px, -1px) rotate(-1deg);
+  }
+  25%,
+  55% {
+    transform: translate(1px, 0) rotate(1deg);
+    filter: brightness(1.4);
+  }
+  80% {
+    transform: translate(-2px, -2px) rotate(-3deg);
+    filter: brightness(1.8) saturate(1.5);
+  }
+  90% {
+    transform: translate(2px, -1px) rotate(3deg);
+    filter: brightness(2.2) saturate(1.5);
+  }
+}
+
+@keyframes blow-apart {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(1.4);
+  }
+}
+
+/* The whole bar quakes with the blast. */
+.failed .track {
+  animation: quake 0.45s linear 0.9s;
+}
+
+@keyframes quake {
+  15% {
+    transform: translate(-4px, 2px);
+  }
+  30% {
+    transform: translate(4px, -2px);
+  }
+  50% {
+    transform: translate(-3px, 1px);
+  }
+  70% {
+    transform: translate(2px, -1px);
+  }
+  85% {
+    transform: translate(-1px, 0);
+  }
+}
+
+/* The fill goes grey with the blast. */
+.failed .lit span {
+  background: var(--text-muted);
+  transition: background 0.4s 0.9s;
+}
+
+/* Smoke pours out of the engine as it overheats and is gone just after the blast. */
+.failed .puff {
+  position: absolute;
+  bottom: 14px;
+  left: calc(var(--crash-x) - 22px + var(--at) * 150px);
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: color-mix(in srgb, var(--text-primary) 60%, transparent);
+  border-radius: 50%;
+  animation: soot 0.9s ease-out calc(var(--delay) - 0.2s) both;
+}
+
+@keyframes soot {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translate(-8px, -42px) scale(2.8);
+  }
+}
+
+/* The fireball. */
+.failed .blast {
+  position: absolute;
+  bottom: 6px;
+  left: calc(var(--crash-x) - 12px);
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(
+    circle,
+    #fff 0 15%,
+    var(--accent-gold) 32%,
+    var(--status-warning) 52%,
+    color-mix(in srgb, var(--accent-red) 70%, transparent) 70%,
+    transparent 78%
+  );
+  border-radius: 50%;
+  animation: blast 0.75s ease-out 0.9s both;
+}
+
+@keyframes blast {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(3px);
+    transform: scale(7);
+  }
+}
+
+/* The shockwave: a ring that races out from the blast. */
+.failed .ring {
+  position: absolute;
+  bottom: 10px;
+  left: calc(var(--crash-x) - 8px);
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--accent-gold);
+  border-radius: 50%;
+  animation: ring 0.6s ease-out 0.9s both;
+}
+
+@keyframes ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    border-width: 0.5px;
+    transform: scale(10);
+  }
+}
+
+/* Both wheels fly off in arcs, bounce down past the bar and fade. */
+.failed .wheelOff {
+  position: absolute;
+  bottom: 10px;
+  left: calc(var(--crash-x) - 7px);
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: radial-gradient(circle, var(--text-primary) 0 22%, transparent 28%);
+  border: 3px solid var(--text-primary);
+  border-radius: 50%;
+  animation: wheel-off 1.5s cubic-bezier(0.25, 0.6, 0.4, 1) 0.9s both;
+}
+
+@keyframes wheel-off {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  5% {
+    opacity: 1;
+  }
+  40% {
+    transform: translate(calc(var(--x) * 0.55), var(--y)) rotate(calc(var(--r) * 0.4));
+  }
+  75% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 0.85), 4px) rotate(calc(var(--r) * 0.8));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), -6px) rotate(var(--r));
+  }
+}
+
+/* Debris from the blast, flying both ways. */
+.failed .confetti {
+  position: absolute;
+  bottom: 18px;
+  left: var(--crash-x);
+  display: block;
+}
+
+.failed .confetti span {
+  animation-delay: 0.9s;
+  animation-duration: 1.3s;
+}
+
+.failed .confetti span:nth-child(odd) {
+  --flip: -1;
+}
+
+.failed .confetti span:nth-child(3n + 1) {
+  background: var(--text-primary);
+}
+
+.failed .confetti span:nth-child(3n + 2) {
+  background: var(--status-warning);
+}
+
+.failed .confetti span:nth-child(3n) {
+  background: var(--accent-red);
+}
+
+/* No motion: no driving, lights, smoke, confetti or crash. The car waits at the
+   start, appears at the flag when done or greys out when failed, and the loader
+   just fades. */
 @media (prefers-reduced-motion: reduce) {
   .lane {
-    --pos: 0%;
+    --p: 0;
     transition: none;
   }
 
-  .finished {
-    --pos: 100%;
+  .done .lane {
+    --p: 1;
+    transition: none;
+  }
+
+  .queued .car,
+  .done .flag,
+  .failed .track {
+    animation: none;
+  }
+
+  .lights span {
+    animation: none;
+    background: var(--accent-red);
+  }
+
+  .done .smoke,
+  .done .puff,
+  .done .confetti,
+  .failed .puff,
+  .failed .blast,
+  .failed .ring,
+  .failed .wheelOff,
+  .failed .confetti {
+    display: none;
+  }
+
+  .failed .car {
+    animation: none;
+    filter: grayscale(1) brightness(0.35);
+  }
+
+  .done,
+  .failed {
+    animation-name: fade;
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
   }
 }

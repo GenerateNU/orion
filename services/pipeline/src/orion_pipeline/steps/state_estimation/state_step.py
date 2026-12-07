@@ -18,6 +18,11 @@ from orion_pipeline.steps.state_estimation.urts_smoother import smooth
 from orion_pipeline.steps.step_registry import register_step
 
 
+class StateEstimationError(Exception):
+    """The filter never started, so there's no track. The message is shown on
+    the run."""
+
+
 @register_step
 class StateStep(PipelineStep):
     """Orion[cleaned_data] -> Orion[estimated_car_state]: UKF + smoother positions."""
@@ -39,27 +44,28 @@ class StateStep(PipelineStep):
         self.config = config or UKFConfig()
 
     def extract(self, ctx: RunContext) -> Iterator[pd.DataFrame]:
-        # Smoothing needs the whole run, so it's read as one page.
+        # One page (smoothing needs the whole run), yielded even when empty.
         query = select_cleaned_readings(ctx.run_id, SENSORS)
-        return self._read_whole_run(query.order_by(None).order_by("time", "sensor"))
+        yield self.reader.read_frame(query.order_by(None).order_by("time", "sensor"))
 
     def transform(self, df: pd.DataFrame, ctx: RunContext) -> pd.DataFrame:
-        estimate = self._estimate_positions(df)
-        if estimate is None:
-            return pd.DataFrame(columns=["run_id", "time", "latitude", "longitude"])
-        times, lat, lon = estimate
+        """Raises StateEstimationError if the filter never starts."""
+        times, lat, lon = self._estimate_positions(df)
         return pd.DataFrame(
             {"run_id": ctx.run_id, "time": times, "latitude": lat, "longitude": lon}
         )
 
     def _estimate_positions(
         self, df: pd.DataFrame
-    ) -> tuple[list[pd.Timestamp], np.ndarray, np.ndarray] | None:
-        """Filter and smooth the readings into (times, lat, lon), or None if it never started."""
+    ) -> tuple[list[pd.Timestamp], np.ndarray, np.ndarray]:
+        """Filter and smooth the readings into (times, lat, lon)."""
         ukf = UKFRunner(self.config)
         ticks = ukf.push(df) + ukf.flush()
         if not ticks:
-            return None
+            raise StateEstimationError(
+                f"{ukf.start_failure_reason()} "
+                "You can still open it to see the sensor charts."
+            )
         assert ukf.origin is not None  # set by the first GPS fix
         states = np.array(smooth(ticks))
         lat, lon = to_lat_lon(states[:, PX], states[:, PY], ukf.origin)

@@ -111,16 +111,20 @@ export default function LapStrip() {
     go(event.key === "ArrowLeft" ? previous : next);
   };
 
+  // The picked laps' count and the fastest one's time (one lap: its own time).
+  const pickedLaps = laps.filter((l) => selected.includes(l.id));
+  const fastest = pickedLaps.length
+    ? pickedLaps.reduce((a, b) => (lapSeconds(b) < lapSeconds(a) ? b : a))
+    : null;
   let summary: string;
   if (selected.length === 0) {
     summary = `Whole run · ${formatDuration(run?.duration_s ?? null)}`;
+  } else if (!fastest) {
+    summary = `${selected.length} ${selected.length === 1 ? "lap" : "laps"}`;
   } else if (selected.length === 1) {
-    const lap = laps.find((l) => l.id === selected[0]);
-    summary = lap
-      ? `Lap ${lap.id} · ${formatLapTime(lapSeconds(lap))}${lap.id === best.id ? " · best lap" : ""}`
-      : `Lap ${selected[0]}`;
+    summary = `1 lap · ${formatLapTime(lapSeconds(fastest))}${fastest.id === best.id ? " · best lap" : ""}`;
   } else {
-    summary = `${selected.length} laps · use arrows to move L${active}`;
+    summary = `${selected.length} laps · best ${formatLapTime(lapSeconds(fastest))}`;
   }
 
   return (

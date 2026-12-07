@@ -168,18 +168,23 @@
   .twoColumns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* In two columns the add card takes the next free cell, as tall as the card
+     beside it. An empty tab keeps the full-width bar. */
+  .twoColumns > .addCard:not(.emptyTab) {
+    grid-column: auto;
+    align-self: stretch;
+  }
 }
 
 /* The Plot Card's title (Heading/H3) as a button: same text, a hover background
-   that reaches past it without moving it. */
+   that reaches past it without moving it. The whole channel name, on one line
+   (PlotCard moves the rest of the header down to make room). */
 .cardTitle {
-  max-width: 100%;
   padding: 0 var(--space-1);
   margin-left: calc(-1 * var(--space-1));
-  overflow: hidden;
   font: inherit;
   color: inherit;
-  text-overflow: ellipsis;
   white-space: nowrap;
   background: transparent;
   border: none;
@@ -202,8 +207,8 @@
   color: var(--text-primary);
 }
 
-/* Figma "Add graph to tab": an 88px dashed bar under the cards, across every
-   column; taller when the tab is empty. */
+/* Figma "Add graph to tab": an 88px dashed bar under the cards, across the
+   column; taller when the tab is empty. In two columns it's one cell (below). */
 .addCard {
   grid-column: 1 / -1;
   display: flex;

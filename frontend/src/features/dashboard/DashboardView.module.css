@@ -5,6 +5,14 @@
   padding-bottom: var(--space-4);
 }
 
+/* A renamed run's date and time, muted, beside the Share button. */
+.runDate {
+  flex-shrink: 0;
+  font: var(--type-body-m);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 /* Fills the space below the header: track map (40%, scaled to fit, never scrolls)
    beside the sensor charts (60%, scrolls on its own). Stacked when narrow, and the
    page scrolls instead. */
@@ -14,6 +22,11 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--space-4);
+}
+
+/* No track: the charts take the full width. */
+.chartsOnly {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* The lap strip above the track map; the map takes the rest of the height. */
