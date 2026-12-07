@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Layers, Maximize2, MoreHorizontal, Plus, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import Button from "@components/ui/Button";
 import EmptyState from "@components/ui/EmptyState";
@@ -13,6 +13,7 @@ import { useLapMode } from "@features/dashboard/data/useDashboardData";
 import { useGraphViews } from "@features/dashboard/state/graphViews";
 import { useGraphTabsSync } from "@features/dashboard/state/useGraphTabsSync";
 import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
+import type { SensorResponse } from "@schemas/sensor.schema";
 import {
   useDashboardActions,
   useGraphView,
@@ -29,6 +30,7 @@ import styles from "./SensorChartPanel.module.css";
 import PlotCard from "./PlotCard";
 import LapSensorChart from "./LapSensorChart";
 import SensorChart from "./SensorChart";
+import SensorPicker from "./SensorPicker";
 
 // The right pane: tabs of graphs (state/graphViews.ts), each a channel over time in
 // its own Figma "Plot Card". The active tab is ?view= when that names a tab, else the saved one.
@@ -80,8 +82,10 @@ export default function SensorChartsPanel({ height = 176 }: { height?: number })
   const closeTab = (tabId: string) => thenFollow(() => views.deleteTab(tabId));
 
   const units = new Map(sensors?.map((sensor) => [sensor.name, sensor.unit ?? ""]));
-  const channels = [...units.keys()].filter((name) => name.trim() !== "");
-  const available = channels.filter((name) => !active.graphs.some((g) => g.channel === name));
+  // Channels not yet graphed in this tab, with their units, for the picker.
+  const available = (sensors ?? []).filter(
+    (sensor) => sensor.name.trim() !== "" && !active.graphs.some((g) => g.channel === sensor.name),
+  );
   const otherTabs = tabs.filter((tab) => tab.id !== active.id);
 
   return (
@@ -235,7 +239,7 @@ type GraphCardProps = {
   unit: string;
   // The channel isn't in the channel list (renamed or removed upstream).
   missing: boolean;
-  options: readonly string[];
+  options: readonly SensorResponse[];
   otherTabs: readonly GraphTab[];
   height: number;
 };
@@ -255,32 +259,18 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
     <PlotCard
       ref={cardRef}
       title={
-        editing ? (
-          <SensorPicker
-            value={graph.channel}
-            options={options}
-            label="Search channels"
-            autoFocus
-            onPick={(channel) => {
-              actions.setGraphChannel(graph.id, channel);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          // The channel's last path segment ("BMS/Pack/Current" → "Current"); the
-          // full name on hover.
-          <button
-            type="button"
-            className={styles.cardTitle}
-            title={graph.channel}
-            onClick={() => setEditing(true)}
-          >
-            {graph.channel.split("/").at(-1)}
-          </button>
-        )
+        // The channel's last path segment ("BMS/Pack/Current" → "Current"); the
+        // full name on hover.
+        <button
+          type="button"
+          className={styles.cardTitle}
+          title={graph.channel}
+          onClick={() => setEditing(true)}
+        >
+          {graph.channel.split("/").at(-1)}
+        </button>
       }
-      unit={editing ? undefined : unit}
+      unit={unit}
       actions={
         <>
           <IconButton
@@ -318,7 +308,20 @@ function GraphCard({ graph, unit, missing, options, otherTabs, height }: GraphCa
         </>
       }
     >
-      {missing ? (
+      {/* While changing the channel, the picker takes the chart's place. */}
+      {editing ? (
+        <SensorPicker
+          value={graph.channel}
+          options={options}
+          label="Search channels"
+          autoFocus
+          onPick={(channel) => {
+            actions.setGraphChannel(graph.id, channel);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : missing ? (
         <EmptyState message={`Channel "${graph.channel}" isn't available. Pick another.`} />
       ) : (
         <GraphChart name={graph.channel} unit={unit} height={height} />
@@ -374,57 +377,6 @@ function ZoomButtons({ percentLimit }: { percentLimit: TimeWindow | null }) {
       >
         <RotateCcw />
       </IconButton>
-    </>
-  );
-}
-
-type SensorPickerProps = {
-  value?: string;
-  options: readonly string[];
-  label: string;
-  autoFocus?: boolean;
-  onPick: (name: string) => void;
-  onCancel?: () => void;
-};
-
-function SensorPicker({
-  value = "",
-  options,
-  label,
-  autoFocus,
-  onPick,
-  onCancel,
-}: SensorPickerProps) {
-  const listId = useId();
-  const [text, setText] = useState(value);
-
-  return (
-    <>
-      <input
-        className={styles.picker}
-        list={listId}
-        value={text}
-        placeholder={value || label}
-        aria-label={label}
-        autoFocus={autoFocus}
-        onFocus={() => setText("")}
-        onChange={(e) => {
-          if (options.includes(e.target.value)) onPick(e.target.value);
-          else setText(e.target.value);
-        }}
-        onBlur={() => {
-          setText(value);
-          onCancel?.();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") e.currentTarget.blur();
-        }}
-      />
-      <datalist id={listId}>
-        {options.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
     </>
   );
 }

@@ -196,17 +196,6 @@
   background: var(--bg-hover);
 }
 
-.picker {
-  width: 100%;
-  max-width: 360px;
-  font: var(--type-body-m);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
-  color: var(--text-primary);
-}
-
 /* Figma "Add graph to tab": an 88px dashed bar under the cards, across the
    column; taller when the tab is empty. In two columns it's one cell (below). */
 .addCard {
