@@ -272,14 +272,13 @@
 /* The car at the charts' hover point: faded as a whole (not part by part, so
    the parts don't show through each other) and never in the way of a drag. */
 .ghost {
+  opacity: 0.7;
   pointer-events: none;
 }
 
-/* Grey, so it can't be mistaken for the real (red) car, with a thin outline in the
-   page colour so it stands out on the red band and the laps. */
+/* A thin outline in the page colour, so it stands out on the red band and the laps. */
 .ghost .carShape {
-  filter: grayscale(1) brightness(0.6) drop-shadow(0 0 0.35px var(--bg-surface))
-    drop-shadow(0 0 0.35px var(--bg-surface));
+  filter: drop-shadow(0 0 0.35px var(--bg-surface)) drop-shadow(0 0 0.35px var(--bg-surface));
 }
 
 /* The start line: a chequered strip (TrackVisualization StartLine), squares in
