@@ -50,9 +50,13 @@
   }
 }
 
-/* No sliding with reduced motion: a quick fade out instead (it still has to be
+/* No sliding with reduced motion: a quick fade instead (closing still has to be
    an animation, or the toast would never be removed). */
 @media (prefers-reduced-motion: reduce) {
+  .toast[data-state="open"] {
+    animation: fade 150ms ease-out;
+  }
+
   .toast[data-state="closed"] {
     animation: fade 150ms ease-in reverse forwards;
   }
