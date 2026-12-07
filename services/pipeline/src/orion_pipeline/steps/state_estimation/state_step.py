@@ -19,8 +19,8 @@ from orion_pipeline.steps.step_registry import register_step
 
 
 class StateEstimationError(Exception):
-    """The filter never started, so the run has no position estimate. The message
-    says why; the worker stores it as the job's error, shown on the run."""
+    """The filter never started, so there's no track. The message is shown on
+    the run."""
 
 
 @register_step
@@ -44,8 +44,7 @@ class StateStep(PipelineStep):
         self.config = config or UKFConfig()
 
     def extract(self, ctx: RunContext) -> Iterator[pd.DataFrame]:
-        # Smoothing needs the whole run, so it's read as one page. It's yielded even
-        # when empty, so a run without readings fails in transform like any other.
+        # One page (smoothing needs the whole run), yielded even when empty.
         query = select_cleaned_readings(ctx.run_id, SENSORS)
         yield self.reader.read_frame(query.order_by(None).order_by("time", "sensor"))
 
@@ -63,7 +62,6 @@ class StateStep(PipelineStep):
         ukf = UKFRunner(self.config)
         ticks = ukf.push(df) + ukf.flush()
         if not ticks:
-            # The clean step finished, so the run's sensor data can still be opened.
             raise StateEstimationError(
                 f"{ukf.start_failure_reason()} "
                 "You can still open it to see the sensor charts."

@@ -36,15 +36,14 @@ export default function DashboardView() {
   );
 }
 
-// The run dashboard: the lap strip and track map beside the sensor charts. Each panel reads shared state through
-// state/useDashboard.ts and data through data/useDashboardData.ts. A run with no
-// position estimate (sensor data only) has just the charts, over time, full width.
+// The run dashboard: the lap strip and track map beside the sensor charts. Each
+// panel reads shared state through state/useDashboard.ts and data through
+// data/useDashboardData.ts. A run with no track shows only the charts.
 function RunDashboard() {
   const { runId, run, runIsLoading, runError } = useDashboardRun();
-  // Undefined while loading: the track map shows its own loading state until then.
+  // True while loading, so the track map shows its own loading state.
   const hasPositions = useRunHasPositions() !== false;
-  // A queued or running job; when it finishes the run is refetched, so a run the
-  // pipeline is (re)cleaning opens by itself once its sensor data is back.
+  // Polls the run's job; the run is refetched when it finishes.
   const { isBusy: isProcessing } = useRunPipeline(runId);
   const [trackExpanded, setTrackExpanded] = useState(false);
   const trackPanelRef = useRef<HTMLElement>(null);
@@ -95,8 +94,7 @@ function RunDashboard() {
     );
   }
 
-  // The clean step sets a run's bounds when it finishes (NULL only for a run with
-  // no readings at all), and clears them while it re-cleans the run.
+  // No bounds: the run has no readings, or is being re-cleaned.
   if (!run.start_time) {
     return (
       <>

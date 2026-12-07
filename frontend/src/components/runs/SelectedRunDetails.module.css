@@ -35,7 +35,7 @@
   flex: 1 1 0;
 }
 
-/* Body/S: the latest pipeline job's error, in full (the run row truncates it). */
+/* Body/S: why the latest job failed. */
 .failure {
   margin: 0;
   padding: var(--space-2) var(--space-3);

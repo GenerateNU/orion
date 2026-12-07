@@ -25,8 +25,8 @@ def run_clean_step(
     pages: list[pd.DataFrame],
     run_span: tuple[datetime | None, datetime | None] = (None, None),
 ) -> MagicMock:
-    """Run CleanStep over `pages` without a database, and return its mock writer.
-    `run_span` is the first and last time of every reading Penelope has for the run."""
+    """Run CleanStep with mocks and return the writer. `run_span` is the run's
+    span over all its readings."""
     reader = MagicMock()
     reader.iter_readings.return_value = iter(pages)
     reader.read_run_span.return_value = run_span
@@ -47,8 +47,7 @@ def test_sets_run_bounds_across_pages():
 
 
 def test_a_failed_run_is_left_without_bounds():
-    # Bounds mean the cleaned data is complete, so a re-run that fails partway
-    # mustn't keep the last run's
+    # A failed re-run mustn't keep the old bounds
     reader = MagicMock()
     reader.iter_readings.return_value = iter([raw_page(0, 5)])
     writer = MagicMock()
@@ -64,7 +63,7 @@ def test_a_failed_run_is_left_without_bounds():
 
 
 def test_unmapped_readings_set_bounds_from_the_whole_run():
-    # No mapped sensor (e.g. only network stats): still opened, to chart those
+    # No mapped sensors (e.g. only network stats): bounds from all readings
     span = (START, START + timedelta(minutes=5))
     writer = run_clean_step([], run_span=span)
     assert writer.set_run_bounds.call_args_list == [

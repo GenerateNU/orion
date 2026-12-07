@@ -16,8 +16,7 @@
   gap: var(--space-4);
 }
 
-/* A run with no position estimate: no track map or lap strip, so the charts take
-   the whole width. */
+/* No track: the charts take the full width. */
 .chartsOnly {
   grid-template-columns: minmax(0, 1fr);
 }

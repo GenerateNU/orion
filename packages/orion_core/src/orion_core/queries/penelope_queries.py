@@ -31,8 +31,7 @@ def select_readings(
 
 
 def select_reading_span(run_id: str) -> Select[*tuple[Any, ...]]:
-    """The run's first and last reading times (`start`, `end`), over every raw tag.
-    Both NULL for a run with no readings."""
+    """The run's first and last reading times (`start`, `end`), over every tag."""
     return select(
         func.min(data_table.c.time).label("start"),
         func.max(data_table.c.time).label("end"),

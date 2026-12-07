@@ -39,8 +39,7 @@ class PenelopeClient(BaseClient):
     def read_run_span(
         self, run_id: str
     ) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
-        """The run's first and last reading times over every raw tag, mapped or
-        not; (None, None) for a run with no readings."""
+        """The run's first and last reading times; (None, None) if it has none."""
         row = self.read_frame(select_reading_span(run_id)).iloc[0]
         start, end = row["start"], row["end"]
         return (None if pd.isna(start) else start, None if pd.isna(end) else end)

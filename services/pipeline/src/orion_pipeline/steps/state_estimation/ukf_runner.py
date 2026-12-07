@@ -83,10 +83,8 @@ class UKFRunner:
         self.first_fix: tuple[pd.Timestamp, np.ndarray] | None = None
         self.held: pd.DataFrame | None = None
         self.ticks: list[Tick] = []
-        # What _try_start has seen, so start_failure_reason() can say why the
-        # filter never started: ticks with a GPS fix, and the farthest a fix got
-        # from a first fix still recent enough to start from (None: never two
-        # fixes close enough in time).
+        # For start_failure_reason(): GPS fixes seen, and the farthest one got from
+        # a recent first fix (None if no two were close enough in time).
         self.start_fixes = 0
         self.farthest_start_m: float | None = None
 
@@ -177,8 +175,7 @@ class UKFRunner:
             self._start(tick_time, xy)
 
     def start_failure_reason(self) -> str:
-        """Why the filter never started, for a run that gave no ticks, in words for
-        the team rather than for us: it's shown on the run in the Runs page."""
+        """Why the filter never started, in plain words: it's shown on the run."""
         cfg = self.config
         window_s = cfg.max_heading_time.total_seconds()
         if self.start_fixes == 0:

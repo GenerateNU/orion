@@ -30,8 +30,7 @@ export default function RunActions({ row, isPending, onQueue }: RunActionsProps)
         </Button>
       );
 
-    // A run that failed after its clean step (e.g. no position estimate) still has
-    // sensor data to look at over time, so it can be opened as well as retried.
+    // A run that failed after cleaning (e.g. no track) can still be opened.
     case "failed": {
       const label = isPending ? "Queuing…" : "Retry pipeline";
       return (

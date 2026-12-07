@@ -12,7 +12,7 @@ const RECENT_JOBS: PipelineRunFilters = { limit: 200 };
 // One failed source doesn't hide the others; each error is returned separately.
 export const useRunRows = () => {
   const { penelopeRuns, penelopeRunsIsLoading, penelopeRunsError } = usePenelopeRuns();
-  // Every OrionDB run: rows can open the ones with sensor data and rename all of them.
+  // Every OrionDB run, so ones that can't be opened can still be renamed.
   const { runs, runsIsLoading, runsError } = useRuns();
   const { pipelineRuns, pipelineRunsIsLoading, pipelineRunsError } = usePipelineRuns(RECENT_JOBS);
 

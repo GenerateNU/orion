@@ -91,9 +91,7 @@ export const useLapMode = (): boolean | undefined => {
   return selectedLaps.length > 0 ? true : undefined;
 };
 
-// A fact about the run's whole-run positions; undefined while loading. Reads the
-// positions the track map loads (the same request and cache entry as
-// useRunPositions("overview")), so it costs no extra request.
+// A fact about the run's positions, from the track map's request (no extra fetch).
 const useRunPositionsFact = (select: (data: StateDataResponse) => boolean) => {
   const { runId, timeline } = useDashboardRun();
   const range = useMemo(
@@ -114,10 +112,8 @@ const useRunHasLapPercents = (): boolean | undefined => {
 
 const hasAnyPosition = (data: StateDataResponse) => data.time.length > 0;
 
-// Whether the pipeline estimated any of the run's positions; undefined while
-// loading. False for a run with sensor data only (its state step failed, e.g. the
-// GPS never found its location): the dashboard then has no track map or lap strip. True on
-// an error, so the track map stays to show it.
+// Whether the run has a track; undefined while loading. True on an error, so the
+// track map stays to show it.
 export const useRunHasPositions = (): boolean | undefined => {
   const { stateData, stateDataError } = useRunPositionsFact(hasAnyPosition);
   return stateDataError ? true : stateData;

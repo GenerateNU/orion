@@ -33,9 +33,8 @@ async def list_runs(
         bool,
         Query(
             description=(
-                "Only runs that can be opened: the pipeline's clean step has "
-                "finished. A run whose later steps failed (e.g. no position "
-                "estimate) still counts; one with no readings at all doesn't."
+                "Only runs that can be opened: cleaned by the pipeline, even if "
+                "a later step failed."
             )
         ),
     ] = False,

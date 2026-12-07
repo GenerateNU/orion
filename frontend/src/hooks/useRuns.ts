@@ -15,8 +15,7 @@ import { z } from "zod";
 const RunListSchema = z.array(RunResponseSchema);
 
 // Hook for listing runs stored in OrionDB. `{ processed: true }` limits it to runs
-// that can be opened: the pipeline's clean step has finished, even if a later step
-// failed. A run with no readings at all isn't one.
+// that can be opened (cleaned, even if a later step failed).
 export const useRuns = (filters: RunListFilters = {}) => {
   const query = useQuery({
     queryKey: runKeys.list(filters),

@@ -22,7 +22,7 @@
   background: var(--bg-hover);
 }
 
-/* A failed run is grayed out (still clickable, to retry it); its badge stays red. */
+/* Failed runs are grayed out; the badge stays red. */
 .failed .runName,
 .failed .duration {
   color: var(--text-muted);

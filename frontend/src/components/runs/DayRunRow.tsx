@@ -16,8 +16,7 @@ type DayRunRowProps = {
 
 // Figma "Run Row" in the day panel: route icon, run name (full run id in an ⓘ
 // tooltip) over its date-time, duration, pipeline status. Clicking it selects the
-// run. A failed run is grayed out; why it failed is in its badge's tooltip and the
-// selected run's details.
+// run. A failed run is grayed out.
 function DayRunRow({ row, selected, onSelect }: DayRunRowProps) {
   return (
     <button

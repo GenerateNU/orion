@@ -4,8 +4,7 @@ import type { RunResponse } from "@schemas/run.schema";
 
 // A run's pipeline status as the UI shows it (Figma "StatusBadge"):
 // loaded = processed and ready to open; queued/processing = in the pipeline;
-// not-processed = raw data only; failed = the latest pipeline job errored (it can
-// still be opened if its clean step finished: see canOpen).
+// not-processed = raw data only; failed = the latest pipeline job errored.
 export type RunStatus = "loaded" | "processing" | "queued" | "not-processed" | "failed";
 
 // One row of the Runs table: a Penelope run joined with its OrionDB run and latest job.
@@ -16,19 +15,13 @@ export type RunRow = {
   time: string | null;
   durationS: number | null;
   status: RunStatus;
-  // The clean step has finished for the run (its bounds are set, as for
-  // GET /runs?processed=true), so its dashboard can be opened, even when a later
-  // step failed, e.g. no position estimate: it then shows the sensors over time.
-  // That includes a run none of whose readings map to a sensor: its charts can
-  // still plot any Penelope topic. False only for a run with no readings at all.
+  // The clean step has finished (bounds set), so the dashboard opens, even if a
+  // later step failed.
   canOpen: boolean;
-  // The run is in OrionDB (a job has been queued for it), so it can be renamed,
-  // even when it can't be opened.
+  // In OrionDB, so it can be renamed.
   inOrion: boolean;
   latestJob: PipelineRunResponse | null;
-  // Why the latest job failed, as the pipeline words it for the team (e.g. "The
-  // GPS didn't record any locations on this run…"); set only while status is
-  // "failed".
+  // Why the latest job failed; set only while status is "failed".
   failureReason: string | null;
   // 1-based position in the pipeline queue; set only while status is "queued".
   queuePosition: number | null;
@@ -36,14 +29,13 @@ export type RunRow = {
 
 type RunRowSources = {
   penelopeRuns: PenelopeRunResponse[] | undefined;
-  // Every OrionDB run (GET /runs), opened or not.
+  // Every OrionDB run (GET /runs).
   orionRuns: RunResponse[] | undefined;
   // Newest first, as GET /pipeline/runs returns them.
   jobs: PipelineRunResponse[] | undefined;
 };
 
-// A day's runs, in the calendar and the day panel: ready first, then the ones in
-// the pipeline (on their way to ready), then not processed, then failed.
+// A day's order: ready, in the pipeline, not processed, failed.
 const STATUS_ORDER: Record<RunStatus, number> = {
   loaded: 0,
   processing: 1,
@@ -52,7 +44,7 @@ const STATUS_ORDER: Record<RunStatus, number> = {
   failed: 4,
 };
 
-// Sort comparator by STATUS_ORDER; 0 for two runs of the same status.
+// Sorts runs by STATUS_ORDER.
 export const compareStatus = (a: RunRow, b: RunRow): number =>
   STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
 

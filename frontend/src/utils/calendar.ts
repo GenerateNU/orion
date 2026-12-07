@@ -73,8 +73,7 @@ export const runDayKey = (row: RunRow): DayKey | null => {
   return date ? toDayKey(date) : null;
 };
 
-// Runs grouped by local day, each day by status (ready, in the pipeline, not
-// processed, failed: runRows compareStatus), then earliest first.
+// Runs grouped by local day, each day by status, then earliest first.
 // Runs without a usable time can't be placed and are left out.
 export function groupRunsByDay(rows: readonly RunRow[]): Map<DayKey, RunRow[]> {
   const byDay = new Map<DayKey, RunRow[]>();
