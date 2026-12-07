@@ -168,23 +168,6 @@ export default function SensorChartsPanel({ height = 176 }: { height?: number })
           >
             <Layers aria-hidden="true" /> Group by sensor
           </Button>
-          <Menu
-            trigger={
-              <IconButton label="Tab options">
-                <MoreHorizontal />
-              </IconButton>
-            }
-            onCloseAutoFocus={(e) => e.preventDefault()}
-          >
-            <MenuItem onSelect={() => setRenamingId(active.id)}>Rename tab</MenuItem>
-            <MenuItem onSelect={() => thenFollow(() => views.duplicateTab(active.id))}>
-              Duplicate tab
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem danger onSelect={() => closeTab(active.id)}>
-              Delete tab
-            </MenuItem>
-          </Menu>
         </div>
       </header>
 
