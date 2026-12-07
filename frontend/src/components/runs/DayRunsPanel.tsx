@@ -87,13 +87,28 @@ export default function DayRunsPanel({
           )}
         </>
       ) : (
-        <ul ref={listRef} className={styles.runs} aria-label={`Runs on ${formatDayHeading(day)}`}>
-          {runs.map((run) => (
-            <li key={run.runId}>
-              <DayRunRow row={run} selected={run.runId === selectedRunId} onSelect={onSelectRun} />
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* Column titles, lined up with DayRunRow's; screen readers get them from
+              each row's sr-only text. */}
+          <div className={styles.columns} aria-hidden="true">
+            <span className={styles.columnRun}>
+              <span>Run</span>
+            </span>
+            <span className={styles.columnDuration}>Duration</span>
+            <span className={styles.columnStatus}>Status</span>
+          </div>
+          <ul ref={listRef} className={styles.runs} aria-label={`Runs on ${formatDayHeading(day)}`}>
+            {runs.map((run) => (
+              <li key={run.runId}>
+                <DayRunRow
+                  row={run}
+                  selected={run.runId === selectedRunId}
+                  onSelect={onSelectRun}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {selected && (

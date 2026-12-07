@@ -109,18 +109,19 @@
   font: var(--type-data-code);
 }
 
-/* Data/Value. Centered, so an unprocessed run's "—" sits in the middle of where the
-   times are rather than at their left edge. */
+/* Data/Value */
 .duration {
   flex-shrink: 0;
   width: 64px;
   font: var(--type-data-value);
-  text-align: center;
 }
 
+/* Wide enough for the widest badge (NOT PROCESSED), so the columns line up with
+   DayRunsPanel's column titles. */
 .status {
   display: flex;
   flex-shrink: 0;
+  min-width: 104px;
 }
 
 @media (max-width: 520px) {
