@@ -91,7 +91,9 @@ export default function DayRunsPanel({
           {/* Column titles, lined up with DayRunRow's; screen readers get them from
               each row's sr-only text. */}
           <div className={styles.columns} aria-hidden="true">
-            <span className={styles.columnRun}>Run</span>
+            <span className={styles.columnRun}>
+              <span>Run</span>
+            </span>
             <span className={styles.columnDuration}>Duration</span>
             <span className={styles.columnStatus}>Status</span>
           </div>

@@ -49,8 +49,15 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* Centered over DayRunRow's 36px icon; the gap after it is empty. */
 .columnRun {
   flex: 1;
+}
+
+.columnRun > span {
+  display: inline-block;
+  width: 36px;
+  text-align: center;
 }
 
 .columnDuration {
