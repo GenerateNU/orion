@@ -11,7 +11,7 @@ import IconButton from "@components/ui/IconButton";
 import Modal from "@components/ui/Modal";
 import { ApiError } from "@api/client";
 import { cx } from "@utils/classNames";
-import { monthOfDay, runDate, runName, toDayKey } from "@utils/calendar";
+import { formatRunDateTime, monthOfDay, runDate, runName, toDayKey } from "@utils/calendar";
 import DashboardStoreProvider from "@features/dashboard/state/DashboardStoreProvider";
 import { useDashboardRun } from "@features/dashboard/state/useDashboard";
 import styles from "./DashboardView.module.css";
@@ -59,7 +59,20 @@ function RunDashboard() {
   const breadcrumb = (
     <>
       <h1 className="sr-only">{runName(nameFields)}</h1>
-      <TopBar className={styles.topBar} logoSearch={runsSearch} actions={<ShareButton />}>
+      <TopBar
+        className={styles.topBar}
+        logoSearch={runsSearch}
+        actions={
+          <>
+            {/* An unnamed run is already called by its date and time, so only a
+                renamed one shows them, beside the Share button. */}
+            {run?.name && date && (
+              <span className={styles.runDate}>{formatRunDateTime(nameFields)}</span>
+            )}
+            <ShareButton />
+          </>
+        }
+      >
         <Breadcrumb>
           <BreadcrumbLink to="/runs" search={runsSearch}>
             Runs
