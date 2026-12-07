@@ -455,12 +455,19 @@ export const TimeSeriesChart = ({
     const onEnter = () => {
       pointerInRef.current = true;
     };
+    // uPlot maps the pointer through the plot's box, measured once and cached. A
+    // box measured mid-animation (the expanded chart grows out of its card with a
+    // transform, which no resize or scroll event reports) puts the hover behind the
+    // pointer. So drop it before every move uPlot handles (captured on the box
+    // around the plot, so it runs first): it measures afresh.
+    const onMove = () => chart.syncRect(true);
     const onLeave = () => {
       pointerInRef.current = false;
       hoverRef.current = null;
     };
     chart.over.addEventListener("mouseenter", onEnter);
     chart.over.addEventListener("mouseleave", onLeave);
+    el.addEventListener("mousemove", onMove, { capture: true });
     chart.over.addEventListener("mousedown", onDown);
     chart.over.addEventListener("click", onClick);
     chart.over.addEventListener("dblclick", onDoubleClick);
@@ -509,6 +516,7 @@ export const TimeSeriesChart = ({
       observer.disconnect();
       clearTimeout(commitTimer);
       window.removeEventListener("mouseup", onUp);
+      el.removeEventListener("mousemove", onMove, { capture: true });
       chart.destroy();
       chartRef.current = null;
       markerRef.current = null;
