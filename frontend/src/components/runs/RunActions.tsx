@@ -18,16 +18,14 @@ export default function RunActions({ row, isPending, onQueue }: RunActionsProps)
       // SelectedRunDetails shows the PipelineLoader instead.
       return null;
 
-    case "not-processed":
-    case "failed": {
-      const label = isPending
-        ? "Queuing…"
-        : row.status === "failed"
-          ? "Retry pipeline"
-          : "Queue pipeline";
+    case "failed":
+      // SelectedRunDetails shows Retry beside the run's name instead.
+      return null;
+
+    case "not-processed": {
+      const label = isPending ? "Queuing…" : "Queue pipeline";
       return (
         <Button
-          variant={row.status === "failed" ? "secondary" : "primary"}
           disabled={isPending}
           aria-label={`${label} for run ${row.runId}`}
           onClick={() => onQueue(row.runId)}

@@ -23,9 +23,10 @@ type SelectedRunDetailsProps = {
 };
 
 // Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
-// once it's loaded), its headline numbers, then its main action: Open dashboard when
-// it has data, otherwise RunActions' Queue/Retry pipeline. While the pipeline is queued or running, the
-// PipelineLoader shows below; a re-run keeps its stats and Open dashboard.
+// once it's loaded, or Retry if its job failed), its headline numbers, then its main
+// action: Open dashboard when it has data, otherwise RunActions' Queue pipeline.
+// While the pipeline is queued or running, the PipelineLoader shows below; a re-run
+// keeps its stats and Open dashboard.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";
 
@@ -55,6 +56,9 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
         ? "No laps detected"
         : undefined;
 
+  // Re-run and Retry share the header spot; Retry when the last job failed.
+  const retryLabel = row.status === "failed" ? "Retry" : "Re-run";
+
   return (
     <section className={styles.details} aria-labelledby="selected-run-heading">
       <div className={styles.header}>
@@ -67,16 +71,16 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           id="selected-run-heading"
           className={styles.title}
         />
-        {row.status === "loaded" && (
+        {(row.status === "loaded" || row.status === "failed") && (
           <Button
             variant="secondary"
             size="sm"
             disabled={isPending}
-            aria-label={`${isPending ? "Queuing pipeline" : "Re-run pipeline"} for ${runName(row)}`}
+            aria-label={`${isPending ? "Queuing pipeline" : `${retryLabel} pipeline`} for ${runName(row)}`}
             onClick={() => onQueue(row.runId)}
           >
             <RefreshCw aria-hidden="true" />
-            {isPending ? "Queuing…" : "Re-run"}
+            {isPending ? "Queuing…" : retryLabel}
           </Button>
         )}
       </div>
@@ -107,7 +111,7 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           </ButtonLink>
         </div>
       ) : (
-        !isRunning && (
+        row.status === "not-processed" && (
           <div className={styles.action}>
             <RunActions row={row} isPending={isPending} onQueue={onQueue} />
           </div>

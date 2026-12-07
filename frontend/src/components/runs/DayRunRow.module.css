@@ -103,9 +103,12 @@
   text-align: center;
 }
 
+/* Wide enough for the widest badge (NOT PROCESSED), so the columns line up with
+   DayRunsPanel's column titles. */
 .status {
   display: flex;
   flex-shrink: 0;
+  min-width: 104px;
 }
 
 @media (max-width: 520px) {
