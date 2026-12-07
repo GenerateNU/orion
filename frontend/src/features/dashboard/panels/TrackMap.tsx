@@ -383,6 +383,35 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
   const endPan = (e: ReactPointerEvent) => {
     if (panRef.current?.pointerId === e.pointerId) panRef.current = null;
   };
+  // Zoomed in, a press that doesn't grab the car, a handle or the road drags the
+  // map. Shared by the run and ideal-lap handlers, so panning works in every mode.
+  const startPan = useCallback(
+    (e: ReactPointerEvent<SVGSVGElement>, unitsPerPx: number) => {
+      const svg = svgRef.current;
+      if (!svg || !view) return;
+      const { clientX: x, clientY: y, pointerId } = e;
+      panRef.current = { pointerId, x, y, view, unitsPerPx };
+      e.preventDefault();
+      try {
+        svg.setPointerCapture(pointerId);
+      } catch {
+        // The pointer is already gone; nothing to pan.
+      }
+    },
+    [view],
+  );
+  // Follows the pointer while panning; true if this move was a pan.
+  const movePan = useCallback(
+    (e: ReactPointerEvent<SVGSVGElement>) => {
+      const pan = panRef.current;
+      if (!pan || !track || e.pointerId !== pan.pointerId) return false;
+      const dx = (pan.x - e.clientX) * pan.unitsPerPx;
+      const dy = (pan.y - e.clientY) * pan.unitsPerPx;
+      setView(panView(pan.view, track.viewSize, dx, dy));
+      return true;
+    },
+    [track],
+  );
   const handlePointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     endPan(e);
     if (isDragPointer(e)) finishDrag();
@@ -438,9 +467,12 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
       } else if (role === "start" || role === "end") {
         drag = { ...start, mode: "edge", side: role === "start" ? -1 : 1 };
       } else {
-        // A press on the track moves the arrow there; empty space does nothing.
+        // A press on the track moves the arrow there; empty space pans when zoomed in.
         const at = nearestIdealPercent(idealShape, p.x, p.y, undefined, ROAD_HIT_PX * p.unitsPerPx);
-        if (at === null) return;
+        if (at === null) {
+          startPan(e, p.unitsPerPx);
+          return;
+        }
         drag = { ...start, mode: "car", side: 1 };
         idealUpdate({ ...current, center: at });
       }
@@ -455,11 +487,12 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
       dragRef.current = drag;
       setDragMode(drag.mode);
     },
-    [idealShape, idealSelectionRef, selectionRef, idealUpdate],
+    [idealShape, idealSelectionRef, selectionRef, idealUpdate, startPan],
   );
 
   const handleIdealPointerMove = useCallback(
     (e: ReactPointerEvent<SVGSVGElement>) => {
+      if (movePan(e)) return;
       const drag = dragRef.current;
       const svg = svgRef.current;
       const current = idealSelectionRef.current;
@@ -487,7 +520,7 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
       const half = Math.abs(offset);
       if (half !== current.half) idealUpdate({ ...current, half });
     },
-    [idealShape, idealSelectionRef, idealUpdate, finishDrag],
+    [idealShape, idealSelectionRef, idealUpdate, finishDrag, movePan],
   );
 
   const handlePointerDown = useCallback(
@@ -512,21 +545,12 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
         // nearest in time to the car wins, so any pass of the road can be picked
         // (an out-lap or the pit lane too, however long ago it was driven).
         const hit = nearestSample(track, p.x, p.y, current.center, ROAD_HIT_PX * p.unitsPerPx);
-        if (!hit) {
-          if (view) {
-            const { clientX: x, clientY: y, pointerId } = e;
-            panRef.current = { pointerId, x, y, view, unitsPerPx: p.unitsPerPx };
-            try {
-              svg.setPointerCapture(pointerId);
-            } catch {
-              // The pointer is already gone; nothing to pan.
-            }
-          }
+        // Lap mode: only the active lap's own road counts; anything else pans.
+        const lap = lapScope?.lap;
+        if (!hit || (lap && (hit.time < lap.window[0] || hit.time > lap.window[1]))) {
+          startPan(e, p.unitsPerPx);
           return;
         }
-        // Lap mode: only the active lap's own road counts.
-        const lap = lapScope?.lap;
-        if (lap && (hit.time < lap.window[0] || hit.time > lap.window[1])) return;
         drag = { ...start, mode: "car", side: 1 };
         update({ ...current, center: hit.time });
       }
@@ -541,18 +565,12 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
       dragRef.current = drag;
       setDragMode(drag.mode);
     },
-    [track, selectionRef, update, view, lapScope],
+    [track, selectionRef, update, lapScope, startPan],
   );
 
   const handlePointerMove = useCallback(
     (e: ReactPointerEvent<SVGSVGElement>) => {
-      const pan = panRef.current;
-      if (pan && track && e.pointerId === pan.pointerId) {
-        const dx = (pan.x - e.clientX) * pan.unitsPerPx;
-        const dy = (pan.y - e.clientY) * pan.unitsPerPx;
-        setView(panView(pan.view, track.viewSize, dx, dy));
-        return;
-      }
+      if (movePan(e)) return;
       const drag = dragRef.current;
       const svg = svgRef.current;
       const current = selectionRef.current;
@@ -580,7 +598,7 @@ export function TrackMap({ zoomable = false }: { zoomable?: boolean }) {
       const halfM = clampHalf(track, Math.abs(offset));
       if (halfM !== current.halfM) update({ ...current, halfM });
     },
-    [track, selectionRef, update, finishDrag],
+    [track, selectionRef, update, finishDrag, movePan],
   );
 
   // Whether the window is set, for the slider on screen.
