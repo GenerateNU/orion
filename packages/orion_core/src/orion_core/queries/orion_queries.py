@@ -123,10 +123,10 @@ def select_runs() -> Select[Run]:
 
 
 def select_processed_run_ids() -> Select[str]:
-    """Ids of runs that can be opened: their clean step finished with readings (it
-    sets the run's bounds last, and leaves a run with no sensor data without them).
-    A later step failing, e.g. a run whose position can't be estimated, still
-    leaves its sensor data to look at."""
+    """Ids of runs that can be opened: their clean step finished (it sets the run's
+    bounds last, from all its readings when none map to a sensor; they stay NULL
+    only for a run with no readings at all). A later step failing, e.g. a run
+    whose position can't be estimated, still leaves its readings to look at."""
     return select(Run.run_id).where(Run.start_time.is_not(None))
 
 

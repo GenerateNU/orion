@@ -37,16 +37,6 @@
   background: var(--bg-active);
 }
 
-/* Body/S: why the run failed, one line; the full text is in its tooltip and in the
-   selected run's details. */
-.reason {
-  overflow: hidden;
-  font: var(--type-body-s);
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .icon {
   display: flex;
   align-items: center;

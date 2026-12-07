@@ -63,8 +63,10 @@ class StateStep(PipelineStep):
         ukf = UKFRunner(self.config)
         ticks = ukf.push(df) + ukf.flush()
         if not ticks:
+            # The clean step finished, so the run's sensor data can still be opened.
             raise StateEstimationError(
-                f"Can't estimate position: {ukf.start_failure_reason()}"
+                f"{ukf.start_failure_reason()} "
+                "You can still open it to see the sensor charts."
             )
         assert ukf.origin is not None  # set by the first GPS fix
         states = np.array(smooth(ticks))

@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from orion_pipeline.runner.run_context import RunContext
-from orion_pipeline.steps.clean_step.clean_step import CleanStep, NoSensorDataError
+from orion_pipeline.steps.clean_step.clean_step import CleanStep
 
 START = datetime(2026, 1, 1, 12, 0, 0)
 
@@ -21,10 +21,15 @@ def raw_page(*offsets_s: float, raw_tag: str = "speed_raw") -> pd.DataFrame:
     )
 
 
-def run_clean_step(pages: list[pd.DataFrame]) -> MagicMock:
-    """Run CleanStep over `pages` without a database, and return its mock writer."""
+def run_clean_step(
+    pages: list[pd.DataFrame],
+    run_span: tuple[datetime | None, datetime | None] = (None, None),
+) -> MagicMock:
+    """Run CleanStep over `pages` without a database, and return its mock writer.
+    `run_span` is the first and last time of every reading Penelope has for the run."""
     reader = MagicMock()
     reader.iter_readings.return_value = iter(pages)
+    reader.read_run_span.return_value = run_span
     writer = MagicMock()
     writer.read_sensor_map.return_value = {"speed_raw": "speed"}
     CleanStep(reader=reader, writer=writer).run(
@@ -58,15 +63,16 @@ def test_a_failed_run_is_left_without_bounds():
     writer.set_run_bounds.assert_called_once_with("run-1", None, None)
 
 
-def test_no_readings_fails_and_leaves_no_bounds():
-    reader = MagicMock()
-    reader.iter_readings.return_value = iter([])
-    writer = MagicMock()
-    writer.read_sensor_map.return_value = {"speed_raw": "speed"}
+def test_unmapped_readings_set_bounds_from_the_whole_run():
+    # No mapped sensor (e.g. only network stats): still opened, to chart those
+    span = (START, START + timedelta(minutes=5))
+    writer = run_clean_step([], run_span=span)
+    assert writer.set_run_bounds.call_args_list == [
+        call("run-1", None, None),
+        call("run-1", *span),
+    ]
 
-    with pytest.raises(NoSensorDataError, match="No sensor data"):
-        CleanStep(reader=reader, writer=writer).run(
-            RunContext(run_id="run-1", gps_time_offset_s=0)
-        )
 
-    writer.set_run_bounds.assert_called_once_with("run-1", None, None)
+def test_no_readings_leaves_no_bounds():
+    writer = run_clean_step([])
+    assert writer.set_run_bounds.call_args_list == [call("run-1", None, None)] * 2

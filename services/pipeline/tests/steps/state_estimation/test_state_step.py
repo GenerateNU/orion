@@ -44,21 +44,23 @@ def speed(ms: int, mph: float) -> tuple:
 
 
 def test_transform_fails_without_gps_fixes():
-    with pytest.raises(StateEstimationError, match="never got a fix"):
+    with pytest.raises(StateEstimationError, match="didn't record any locations"):
         transform(speed(0, 30.0), speed(10, 30.0))
 
 
 def test_transform_fails_on_a_run_with_no_readings():
-    with pytest.raises(StateEstimationError, match="never got a fix"):
+    with pytest.raises(StateEstimationError, match="didn't record any locations"):
         transform()
 
 
 def test_transform_fails_when_fixes_are_too_far_apart_in_time():
     # Each fix is stale by the next, so no two can give a heading
-    with pytest.raises(StateEstimationError, match=r"too sparse \(3 fixes"):
+    with pytest.raises(StateEstimationError, match=r"too rarely \(more than 5 seconds"):
         transform(gps(0, 0.0), gps(6000, 20.0), gps(12000, 40.0))
 
 
 def test_transform_fails_when_the_car_never_moves_far_enough():
-    with pytest.raises(StateEstimationError, match=r"never moved 10 m.*4\.0 m"):
+    with pytest.raises(
+        StateEstimationError, match=r"slower than about 4\.5 mph.*still open it"
+    ):
         transform(gps(0, 0.0), gps(1000, 2.0), gps(2000, 4.0))

@@ -95,8 +95,8 @@ function RunDashboard() {
     );
   }
 
-  // The clean step sets a run's bounds only when it cleaned some readings, and
-  // clears them while it re-cleans the run.
+  // The clean step sets a run's bounds when it finishes (NULL only for a run with
+  // no readings at all), and clears them while it re-cleans the run.
   if (!run.start_time) {
     return (
       <>
@@ -104,7 +104,7 @@ function RunDashboard() {
         {isProcessing ? (
           <LoadingState message="This run is being processed. Its dashboard opens when the pipeline finishes." />
         ) : (
-          <EmptyState message="This run has no sensor data to show. See its status on Runs." />
+          <EmptyState message="This run didn't record any data. See its status on Runs." />
         )}
       </>
     );

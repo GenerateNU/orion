@@ -116,7 +116,7 @@ const hasAnyPosition = (data: StateDataResponse) => data.time.length > 0;
 
 // Whether the pipeline estimated any of the run's positions; undefined while
 // loading. False for a run with sensor data only (its state step failed, e.g. the
-// GPS never got a fix): the dashboard then has no track map or lap strip. True on
+// GPS never found its location): the dashboard then has no track map or lap strip. True on
 // an error, so the track map stays to show it.
 export const useRunHasPositions = (): boolean | undefined => {
   const { stateData, stateDataError } = useRunPositionsFact(hasAnyPosition);

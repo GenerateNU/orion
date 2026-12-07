@@ -9,7 +9,8 @@ import styles from "./DayRunsPanel.module.css";
 
 type DayRunsPanelProps = {
   day: DayKey;
-  // The day's runs, earliest first.
+  // The day's runs: ready, then in the pipeline, not processed and failed, each
+  // earliest first (utils/runRows sortByStatus).
   runs: readonly RunRow[];
   selectedRunId: string | null;
   pendingRunId: string | null;

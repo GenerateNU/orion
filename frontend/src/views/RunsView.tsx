@@ -19,7 +19,7 @@ import {
   type DayKey,
 } from "@utils/calendar";
 import { describeError } from "@utils/describeError";
-import type { RunRow } from "@utils/runRows";
+import { sortByStatus, type RunRow } from "@utils/runRows";
 import type { RunsSearch } from "@utils/runsSearchParams";
 import styles from "./RunsView.module.css";
 
@@ -75,7 +75,11 @@ export default function RunsView() {
   const today = toDayKey(new Date());
   const selectedDay = search.day ?? today;
   const month = search.month ?? monthOfDay(selectedDay);
-  const dayRuns = runsByDay.get(selectedDay) ?? NO_RUNS;
+  // Ready first, then not processed, then failed; earliest first within each.
+  const dayRuns = useMemo(
+    () => sortByStatus(runsByDay.get(selectedDay) ?? NO_RUNS),
+    [runsByDay, selectedDay],
+  );
   // A lone run is selected straight away (also on the default day, which has no ?run).
   const selectedRunId = search.run ?? (dayRuns.length === 1 ? dayRuns[0].runId : null);
 

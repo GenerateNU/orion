@@ -64,11 +64,6 @@ def log_gps_lag(run_id: str, result: LagResult) -> None:
         )
 
 
-class NoSensorDataError(Exception):
-    """None of the run's readings are from a mapped sensor, so there's nothing to
-    show or process. The message is stored as the job's error, shown on the run."""
-
-
 @register_step
 class CleanStep(PipelineStep):
     """Penelope[data] -> Orion[cleaned_data]: map raw tags to sensor names, fix GPS lag."""
@@ -101,9 +96,9 @@ class CleanStep(PipelineStep):
             raise ValueError("sensor_sources is empty; nothing to clean")
         self.gps_segments = self.estimate_gps_lag(ctx)
         super().prepare(ctx)
-        # Bounds are set only once every page is written, so they mean the run's
-        # cleaned data is complete and can be opened. Clear them with the old data,
-        # so a re-run that fails partway doesn't leave them behind.
+        # Bounds are set only once every page is written, so they mean the clean
+        # step finished and the run can be opened. Clear them with the old data, so
+        # a re-run that fails partway doesn't leave them behind.
         self.writer.set_run_bounds(ctx.run_id, None, None)
         self.recent_gps_keys = set()
         self.start_time = None
@@ -182,13 +177,12 @@ class CleanStep(PipelineStep):
         super().write(df, ctx)
 
     def run(self, ctx: RunContext) -> None:
-        """Clean every page, then save the run's bounds. Raises NoSensorDataError
-        if no reading was cleaned (its bounds stay NULL, so it can't be opened)."""
+        """Clean every page, then save the run's bounds: those of its cleaned
+        readings, or, when none of its raw tags are mapped, of all its readings, so
+        it can still be opened to chart what it did record (NULL if it has none)."""
         super().run(ctx)
         if self.start_time is None:
-            raise NoSensorDataError(
-                "No sensor data: none of this run's readings are from car sensors"
-            )
+            self.start_time, self.end_time = self.reader.read_run_span(ctx.run_id)
         self.writer.set_run_bounds(ctx.run_id, self.start_time, self.end_time)
 
     def _widen_bounds(self, df: pd.DataFrame) -> None:

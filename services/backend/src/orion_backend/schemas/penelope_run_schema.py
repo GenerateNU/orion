@@ -24,9 +24,9 @@ class PenelopeRunResponse(BaseModel):
     processed: bool = Field(
         default=False,
         description=(
-            "True if Orion has the run's cleaned sensor data, so it can be "
-            "opened, even if a later pipeline step failed. False for a run with "
-            "no sensor data (see `GET /runs?processed=true`). "
+            "True if the pipeline's clean step has finished for the run, so it "
+            "can be opened, even if a later step failed. False for a run with no "
+            "readings at all (see `GET /runs?processed=true`). "
             "Processed runs can still be processed again."
         ),
     )

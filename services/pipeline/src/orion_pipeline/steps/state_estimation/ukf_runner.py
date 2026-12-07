@@ -177,18 +177,22 @@ class UKFRunner:
             self._start(tick_time, xy)
 
     def start_failure_reason(self) -> str:
-        """Why the filter never started, for a run that gave no ticks."""
+        """Why the filter never started, for a run that gave no ticks, in words for
+        the team rather than for us: it's shown on the run in the Runs page."""
         cfg = self.config
-        window = f"{cfg.max_heading_time.total_seconds():g} s"
+        window_s = cfg.max_heading_time.total_seconds()
         if self.start_fixes == 0:
-            return "the GPS never got a fix (no gps_location readings)"
+            return "The GPS didn't record any locations on this run."
         if self.farthest_start_m is None:
             return (
-                f"GPS too sparse ({self.start_fixes} fixes, never two within {window})"
+                f"The GPS recorded locations too rarely (more than {window_s:g} "
+                "seconds apart) to follow the car, so there's no track to show."
             )
+        # Starting needs min_heading_distance_m covered within max_heading_time.
+        min_mph = cfg.min_heading_distance_m / window_s / MPS_PER_MPH
         return (
-            f"the car never moved {cfg.min_heading_distance_m:g} m within {window} "
-            f"by GPS (at most {self.farthest_start_m:.1f} m): parked or bench run"
+            f"The car stayed parked or moved slower than about {min_mph:.1f} mph, "
+            "too slow to draw a track."
         )
 
     def _is_stale(self, first_time: pd.Timestamp, tick_time: pd.Timestamp) -> bool:
