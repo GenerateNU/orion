@@ -27,10 +27,20 @@
   box-shadow: var(--shadow-popover);
 }
 
-/* Appears at once, then slides away to the right edge. Radix keeps the toast
-   mounted until the closing animation ends. */
+/* Slides in from, and away to, the right edge. Radix keeps the toast mounted
+   until the closing animation ends. */
+.toast[data-state="open"] {
+  animation: slide-in 200ms ease-out;
+}
+
 .toast[data-state="closed"] {
   animation: slide-out 200ms ease-in forwards;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(calc(100% + var(--space-4)));
+  }
 }
 
 @keyframes slide-out {
@@ -40,9 +50,13 @@
   }
 }
 
-/* No sliding with reduced motion: a quick fade out instead (it still has to be
+/* No sliding with reduced motion: a quick fade instead (closing still has to be
    an animation, or the toast would never be removed). */
 @media (prefers-reduced-motion: reduce) {
+  .toast[data-state="open"] {
+    animation: fade 150ms ease-out;
+  }
+
   .toast[data-state="closed"] {
     animation: fade 150ms ease-in reverse forwards;
   }
