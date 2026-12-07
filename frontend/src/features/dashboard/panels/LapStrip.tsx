@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import IconButton from "@components/ui/IconButton";
 import Tooltip from "@components/ui/Tooltip";
@@ -51,7 +51,7 @@ export default function LapStrip() {
     }
   }, [active]);
 
-  const header = (summary?: ReactNode) => (
+  const header = (summary?: string) => (
     <div className={styles.header}>
       <h2 className={styles.title}>Laps{laps && laps.length > 0 ? ` · ${laps.length}` : ""}</h2>
       {summary && <span className={styles.summary}>{summary}</span>}
@@ -111,22 +111,20 @@ export default function LapStrip() {
     go(event.key === "ArrowLeft" ? previous : next);
   };
 
-  let summary: ReactNode;
+  // The picked laps' count and the fastest one's time (one lap: its own time).
+  const pickedLaps = laps.filter((l) => selected.includes(l.id));
+  const fastest = pickedLaps.length
+    ? pickedLaps.reduce((a, b) => (lapSeconds(b) < lapSeconds(a) ? b : a))
+    : null;
+  let summary: string;
   if (selected.length === 0) {
     summary = `Whole run · ${formatDuration(run?.duration_s ?? null)}`;
+  } else if (!fastest) {
+    summary = `${selected.length} ${selected.length === 1 ? "lap" : "laps"}`;
   } else if (selected.length === 1) {
-    // The picked lap is already highlighted in the strip, so just its time, large.
-    const lap = laps.find((l) => l.id === selected[0]);
-    summary = lap ? (
-      <>
-        {lap.id === best.id && <span className={styles.best}>Best lap</span>}
-        <span className={styles.time}>{formatLapTime(lapSeconds(lap))}</span>
-      </>
-    ) : (
-      `Lap ${selected[0]}`
-    );
+    summary = `1 lap · ${formatLapTime(lapSeconds(fastest))}${fastest.id === best.id ? " · best lap" : ""}`;
   } else {
-    summary = `${selected.length} laps`;
+    summary = `${selected.length} laps · best ${formatLapTime(lapSeconds(fastest))}`;
   }
 
   return (

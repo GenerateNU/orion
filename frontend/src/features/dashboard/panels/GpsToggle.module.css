@@ -1,0 +1,4 @@
+/* The label before the switch, so the switch sits at the panel's right edge. */
+.labelFirst {
+  flex-direction: row-reverse;
+}
