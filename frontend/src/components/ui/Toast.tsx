@@ -1,8 +1,9 @@
+import { useEffect } from "react";
 import { Toast as RadixToast } from "radix-ui";
 import { CircleCheck, CircleX, Info, X } from "lucide-react";
 import { cx } from "@utils/classNames";
 import IconButton from "./IconButton";
-import { closeToast, removeToast, useToastStore } from "./toastStore";
+import { closeToast, closeAllToasts, removeToast, useToastStore } from "./toastStore";
 import styles from "./Toast.module.css";
 
 const ICON = { success: CircleCheck, error: CircleX, info: Info };
@@ -13,6 +14,14 @@ const DURATION_MS = 5000;
 // Figma "Toast": Type (Success | Error | Info). Render once at the app root.
 export default function Toaster() {
   const toasts = useToastStore((state) => state.toasts);
+  const hasOpenToast = toasts.some((t) => t.open);
+
+  // A click anywhere on the page, the toast included, slides the open toasts out.
+  useEffect(() => {
+    if (!hasOpenToast) return;
+    document.addEventListener("pointerdown", closeAllToasts, true);
+    return () => document.removeEventListener("pointerdown", closeAllToasts, true);
+  }, [hasOpenToast]);
 
   return (
     // No swipe to dismiss: Radix can't turn swiping off, so no swipe is ever far enough.

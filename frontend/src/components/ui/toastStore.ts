@@ -25,6 +25,13 @@ export function closeToast(id: number) {
   }));
 }
 
+// Slides out every open toast, e.g. on a click anywhere on the page.
+export function closeAllToasts() {
+  useToastStore.setState((state) => ({
+    toasts: state.toasts.map((t) => (t.open ? { ...t, open: false } : t)),
+  }));
+}
+
 export function removeToast(id: number) {
   useToastStore.setState((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
 }
