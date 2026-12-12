@@ -8,6 +8,7 @@ from orion_core.models.orion.ideal_lap_model import IdealLapPoint
 from orion_core.models.orion.lap_progress_model import LapProgress
 from orion_core.models.orion.laps_model import Lap
 from orion_core.models.orion.pipeline_run_model import PipelineRun, PipelineStatus
+from orion_core.models.orion.reference_lap_model import ReferenceLap
 from orion_core.models.orion.run_model import Run
 from orion_core.models.orion.sensor_sources import SensorSources
 from orion_core.models.orion.sensors import Sensors
@@ -24,6 +25,7 @@ __all__ = [
     "IdealLapPoint",
     "Lap",
     "LapProgress",
+    "ReferenceLap",
     "SensorSources",
     "Sensors",
     "UkfState",
