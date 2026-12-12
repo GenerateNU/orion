@@ -18,6 +18,7 @@ from orion_core.models.orion import (
     LapProgress,
     PipelineRun,
     PipelineStatus,
+    ReferenceLap,
     Run,
     SensorSources,
 )
@@ -185,6 +186,22 @@ def select_run_named(name: str, exclude_run_id: str) -> Select[str]:
 def select_laps(run_id: str) -> Select[Lap]:
     """One run's detected laps, in lap order."""
     return select(Lap).where(Lap.run_id == run_id).order_by(Lap.lap_id)
+
+
+def select_requested_lap_id(run_id: str) -> Select[int | None]:
+    """The lap a user picked to build the run's ideal lap from; NULL means
+    automatic. Returns no row if the run has no `reference_lap` row."""
+    return select(ReferenceLap.requested_lap_id).where(ReferenceLap.run_id == run_id)
+
+
+def upsert_used_lap_id(run_id: str, used_lap_id: int | None) -> Insert:
+    """Record the lap the run's ideal lap was built from, creating its
+    `reference_lap` row if needed. Never changes the user's `requested_lap_id`."""
+    stmt = insert(ReferenceLap).values(run_id=run_id, used_lap_id=used_lap_id)
+    return stmt.on_conflict_do_update(
+        index_elements=[ReferenceLap.run_id],
+        set_={"used_lap_id": stmt.excluded.used_lap_id},
+    )
 
 
 def select_run_has_pipeline_runs(run_id: str) -> Select[bool]:

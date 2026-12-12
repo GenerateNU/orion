@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, call
 
 import numpy as np
@@ -110,14 +110,17 @@ def track_frame(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
     return pd.DataFrame({"time": time, "latitude": lat, "longitude": lon})
 
 
-def run_step(positions: pd.DataFrame, laps: pd.DataFrame):
-    """Run the step without a database.
+def run_step(
+    positions: pd.DataFrame, laps: pd.DataFrame, requested_lap_id: int | None = None
+):
+    """Run the step without a database, with the user's pick in `reference_lap`.
 
     Returns (the frame written to `lap_progress`, or None if nothing was written;
     the writer mock).
     """
     reader = MagicMock()
-    reader.read_frame.side_effect = [laps, positions]
+    requested = pd.DataFrame({"requested_lap_id": [requested_lap_id]})
+    reader.read_frame.side_effect = [laps, requested, positions]
     writer = MagicMock()
     LapProgressStep(reader=reader, writer=writer).run(
         RunContext(run_id="run-1", gps_time_offset_s=0)
@@ -239,9 +242,10 @@ def test_rerun_replaces_the_runs_rows():
     positions, laps, _ = drive(VARIED_LAPS[:4])
     _, writer = run_step(positions, laps)
 
-    assert writer.method_calls[:2] == [
+    assert writer.method_calls[:3] == [
         call.delete_for_run("lap_progress", "run-1"),
         call.delete_for_run("ideal_lap", "run-1"),
+        call.set_used_lap_id("run-1", None),
     ]
     tables = [c.args[0] for c in writer.append.call_args_list]
     assert tables == ["lap_progress", "ideal_lap"]
@@ -267,6 +271,44 @@ def test_writes_the_ideal_lap_it_measured_along():
     cx, cy = stadium(np.linspace(0, 1, 5000, endpoint=False))
     gaps = np.hypot(x[:, None] - cx[None, :], y[:, None] - cy[None, :]).min(axis=1)
     assert gaps.max() < 4.0
+
+
+# ---- The lap the ideal lap is built from -------------------------------------
+
+
+def used_lap_id(writer: MagicMock) -> int | None:
+    """The `used_lap_id` the step last wrote to `reference_lap`."""
+    return cast(int | None, writer.set_used_lap_id.call_args.args[1])
+
+
+def test_records_the_lap_it_picked_automatically(caplog):
+    positions, laps, _ = drive(VARIED_LAPS)
+    _, writer = run_step(positions, laps)
+
+    # A middle lap: the first and last laps are never picked automatically.
+    assert used_lap_id(writer) in range(2, len(VARIED_LAPS))
+    assert "can't be used" not in caplog.text
+
+
+def test_builds_the_ideal_lap_from_the_requested_lap():
+    positions, laps, _ = drive(VARIED_LAPS)
+    automatic, auto_writer = run_step(positions, laps)
+    requested = 1 if used_lap_id(auto_writer) != 1 else 2
+    progress, writer = run_step(positions, laps, requested_lap_id=requested)
+
+    assert used_lap_id(writer) == requested
+    # Measured along a different line, so the percentages move a little.
+    assert not np.allclose(progress["lap_percent"], automatic["lap_percent"])
+
+
+def test_a_requested_lap_the_run_doesnt_have_falls_back_with_a_warning(caplog):
+    positions, laps, _ = drive(VARIED_LAPS)
+    automatic, auto_writer = run_step(positions, laps)
+    progress, writer = run_step(positions, laps, requested_lap_id=99)
+
+    assert used_lap_id(writer) == used_lap_id(auto_writer)
+    assert np.allclose(progress["lap_percent"], automatic["lap_percent"])
+    assert "picked lap 99 can't be used" in caplog.text
 
 
 # ---- Runs with fewer than 3 laps -------------------------------------------
@@ -369,6 +411,7 @@ def test_empty_run_writes_nothing():
 
     assert writer.delete_for_run.call_count == 2
     writer.append.assert_not_called()
+    writer.set_used_lap_id.assert_called_once_with("run-1", None)
 
 
 # ---- Bad matches ----------------------------------------------------------

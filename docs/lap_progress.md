@@ -12,7 +12,7 @@ state_step          estimated_car_state: where the car was, 100 times a second
    │
 lap_step            laps: when each lap starts and ends (docs/lap_detection.md)
    │
-lap_progress_step   1. pick the laps the ideal lap can come from
+lap_progress_step   1. pick the laps the ideal lap can come from (or the user's pick)
    │                2. pick the ideal lap from them
    │                3. measure every point along the ideal lap
    ▼
@@ -60,6 +60,20 @@ differs between laps (lower is better):
 | 212c3dc4 | 5.30% | 2.04% | **1.31%** |
 | 3adaad41 | 0.77% | 0.62% | **0.47%** |
 
+### A lap the user picked
+
+A user can pick the lap to build the ideal lap from instead (`reference_lap`
+`requested_lap_id`). The step uses it however unusual it is, even the first or last
+lap. Like an automatic pick, it's closed into a loop and smoothed if the run has 3+
+laps, and used as driven otherwise. A partial lap closed into a loop gets a line
+straight back from where it ended to where it started, so it's usually a worse
+ruler.
+
+If the run has no such lap (a later lap step renumbered the laps), or the lap is too
+short to measure along, the step falls back to the automatic pick and logs a
+warning. The job doesn't fail. The user's pick is kept, so the dashboard can show
+that it wasn't used.
+
 ## 3. Measure every point
 
 - **Matching.** Each point is matched to its nearest ideal lap point, where heading
@@ -85,6 +99,18 @@ replaces them. A run with fewer than 3 laps gets `lap_progress` rows but no
 `ideal_lap` rows: its ideal lap is an open path (the lap as driven), and the
 dashboard draws the ideal lap as a closed loop, which would add a false line from
 its end back to its start.
+
+`reference_lap` has one row per run, and each column has one writer:
+
+| Column | Written by | Meaning |
+| --- | --- | --- |
+| `requested_lap_id` | the backend, when a user picks a lap | the user's pick; NULL means automatic |
+| `used_lap_id` | this step | the lap the ideal lap was built from; NULL if there's no ideal lap |
+
+`prepare` sets `used_lap_id` to NULL (the old ideal lap is gone) and `write` sets it
+to the lap it used, creating the row if needed. The step never deletes the row or
+changes `requested_lap_id`, so a re-run keeps the user's pick. When
+`requested_lap_id` is set and differs from `used_lap_id`, the pick wasn't used.
 
 ## 5. Backend
 
