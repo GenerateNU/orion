@@ -23,9 +23,25 @@ export const RunLapSummaryResponseSchema = z.object({
   lap_count: z.number().int(),
   best_lap_id: z.number().int().nullable(),
   best_lap_time_s: z.number().nullable(),
+  // The lap the user picked to build the ideal lap from; null means automatic.
+  requested_lap_id: z.number().int().nullable(),
+  // The lap the lap progress step last built it from; null if it hasn't run since
+  // the run was processed. Differs from requested_lap_id when the pick isn't
+  // applied yet, or couldn't be (that lap no longer exists).
+  used_lap_id: z.number().int().nullable(),
 });
 
 export type RunLapSummaryResponse = z.infer<typeof RunLapSummaryResponseSchema>;
+
+// Mirrors ReferenceLapResponse in services/backend/.../schemas/run_schema.py
+// (PUT /runs/{id}/reference-lap).
+export const ReferenceLapResponseSchema = z.object({
+  run_id: z.string(),
+  requested_lap_id: z.number().int().nullable(),
+  used_lap_id: z.number().int().nullable(),
+});
+
+export type ReferenceLapResponse = z.infer<typeof ReferenceLapResponseSchema>;
 
 // Mirrors RUN_NAME_MAX_LENGTH in services/backend/.../schemas/run_schema.py.
 export const RUN_NAME_MAX_LENGTH = 100;

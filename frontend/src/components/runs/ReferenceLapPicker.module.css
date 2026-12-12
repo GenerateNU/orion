@@ -1,0 +1,27 @@
+/* A lap in the list: its number, time and gap to the best lap, in three equal
+   columns across the row (left, centered, right), lined up from lap to lap. */
+.lapOption {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.lapOption > :nth-child(2) {
+  text-align: center;
+}
+
+.lapOption > :last-child {
+  text-align: right;
+}
+
+.intro {
+  margin: 0 0 var(--space-3);
+}
+
+/* Body/S: why the pick wasn't saved. */
+.error {
+  margin: var(--space-2) 0 0;
+  font: var(--type-body-s);
+  color: var(--status-error);
+}

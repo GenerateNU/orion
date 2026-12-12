@@ -1,11 +1,13 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Select as RadixSelect } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
 import { cx } from "@utils/classNames";
 import fieldStyles from "./Field.module.css";
 import styles from "./Select.module.css";
 
-export type SelectOption = { value: string; label: string };
+// `label` is usually text; it can be markup, e.g. columns. Shown in the list and, once
+// picked, in the field.
+export type SelectOption = { value: string; label: ReactNode };
 
 type SelectProps = {
   options: readonly SelectOption[];
@@ -61,9 +63,12 @@ export default function Select({
               {options.map((option) => (
                 <RadixSelect.Item key={option.value} value={option.value} className={styles.item}>
                   <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
-                  <RadixSelect.ItemIndicator className={styles.indicator}>
-                    <Check />
-                  </RadixSelect.ItemIndicator>
+                  {/* The check's space is kept on every item, so labels line up. */}
+                  <span className={styles.indicatorSlot}>
+                    <RadixSelect.ItemIndicator className={styles.indicator}>
+                      <Check />
+                    </RadixSelect.ItemIndicator>
+                  </span>
                 </RadixSelect.Item>
               ))}
             </RadixSelect.Viewport>

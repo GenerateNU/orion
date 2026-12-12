@@ -126,8 +126,8 @@ export const usePipelineRun = (jobId: number | undefined) => {
 export const usePipelineMutations = () => {
   const queryClient = useQueryClient();
 
-  // Queues a job that runs every pipeline stage for the run. Rejects with a 409
-  // ApiError if the run already has a queued or running job.
+  // Queues a job for the run: every pipeline stage, or `step` and every later one.
+  // Rejects with a 409 ApiError if the run already has a queued or running job.
   const triggerMutation = useMutation({
     mutationFn: async (payload: PipelineRunCreate): Promise<PipelineRunResponse> => {
       const { data } = await axios.post(apiUrls.pipelineRuns(), payload);
@@ -138,9 +138,9 @@ export const usePipelineMutations = () => {
       }
       return result.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: pipelineRunKeys.all });
-    },
+    // Returned, so the trigger resolves once the job lists have refetched and show the
+    // new job: until then the run would briefly still look idle.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: pipelineRunKeys.all }),
   });
 
   return {

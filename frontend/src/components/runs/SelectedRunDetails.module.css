@@ -49,6 +49,32 @@
   border-radius: var(--radius-sm);
 }
 
+/* Body/S: the user's reference lap isn't the one in use (ReferenceLapPicker), with
+   Apply on the right when queuing the lap progress step would fix it. */
+.warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font: var(--type-body-s);
+  color: var(--text-secondary);
+  background: var(--status-warning-subtle);
+  border-left: 2px solid var(--status-warning);
+  border-radius: var(--radius-sm);
+}
+
+.warning > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+/* The main action on the left; the reference lap button, if any, on the right. */
 .action {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.reference {
+  margin-left: auto;
 }

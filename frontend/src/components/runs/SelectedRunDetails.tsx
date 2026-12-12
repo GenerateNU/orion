@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import PipelineLoader, { type PipelineLoaderState } from "@components/runs/PipelineLoader";
+import ReferenceLapPicker from "@components/runs/ReferenceLapPicker";
 import RunActions from "@components/runs/RunActions";
 import RunTitle from "@components/runs/RunTitle";
 import Button, { ButtonLink } from "@components/ui/Button";
 import StatTile from "@components/ui/StatTile";
 import { useRunLapSummary } from "@hooks/useRuns";
+import { LAP_PROGRESS_STEP } from "@schemas/pipeline.schema";
 import { runName } from "@utils/calendar";
 import { formatLapTime } from "@utils/format";
+import { referenceLapWarning } from "@utils/referenceLap";
 import type { RunRow } from "@utils/runRows";
 import styles from "./SelectedRunDetails.module.css";
 
@@ -20,13 +23,15 @@ type SelectedRunDetailsProps = {
   row: RunRow;
   // A pipeline request for this run is in flight.
   isPending: boolean;
-  onQueue: (runId: string) => void;
+  // Queues the whole pipeline for the run, or `step` and every step after it.
+  onQueue: (runId: string, step?: string) => void;
 };
 
 // Figma "Selected run": the run's name (renamable once it's in OrionDB, with Re-run
 // once it's loaded), its headline numbers, why it failed, then its main action:
 // Open dashboard when it has data, otherwise RunActions (Queue pipeline, or Open
-// dashboard for a failed run that got past cleaning).
+// dashboard for a failed run that got past cleaning). A loaded run with 2+ laps also
+// gets its reference lap button (ReferenceLapPicker) at the bottom right.
 // While the pipeline is queued or running, the PipelineLoader shows below.
 export default function SelectedRunDetails({ row, isPending, onQueue }: SelectedRunDetailsProps) {
   const isRunning = row.status === "processing" || row.status === "queued";
@@ -55,14 +60,22 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
     ending ?? (row.status === "queued" ? "queued" : row.status === "processing" ? "running" : null);
 
   // Only runs in OrionDB have laps; others would 404.
-  const { lapSummary, lapSummaryIsLoading, lapSummaryError } = useRunLapSummary(row.runId, {
-    enabled: row.canOpen,
-  });
+  const { lapSummary, lapSummaryIsLoading, lapSummaryIsFetching, lapSummaryError } =
+    useRunLapSummary(row.runId, { enabled: row.canOpen });
   const lapsNote = lapSummaryIsLoading
     ? "Loading…"
     : lapSummaryError
       ? "Couldn't load laps"
       : undefined;
+
+  // The reference lap can be picked once the run is loaded and has laps to pick from.
+  const canPickReferenceLap = row.status === "loaded" && (lapSummary?.lap_count ?? 0) >= 2;
+  const applyReferenceLap = () => onQueue(row.runId, LAP_PROGRESS_STEP);
+  // Not while the summary refetches after a job: it may still hold the old lap used.
+  const referenceWarning =
+    canPickReferenceLap && lapSummary && !lapSummaryIsFetching && !isPending
+      ? referenceLapWarning(lapSummary)
+      : null;
 
   // Re-run and Retry share the header spot; Retry when the last job failed.
   const retryLabel = row.status === "failed" ? "Retry" : "Re-run";
@@ -114,6 +127,16 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           {row.failureReason}
         </p>
       )}
+      {referenceWarning && (
+        <div className={styles.warning} role="note">
+          <span>{referenceWarning.message}</span>
+          {referenceWarning.canApply && (
+            <Button variant="secondary" size="sm" onClick={applyReferenceLap}>
+              Apply
+            </Button>
+          )}
+        </div>
+      )}
       {row.status === "loaded" || (isRunning && row.canOpen) ? (
         <div className={styles.action}>
           <ButtonLink
@@ -124,6 +147,16 @@ export default function SelectedRunDetails({ row, isPending, onQueue }: Selected
           >
             Open dashboard <ArrowRight aria-hidden="true" />
           </ButtonLink>
+          {canPickReferenceLap && lapSummary && (
+            <ReferenceLapPicker
+              runId={row.runId}
+              runLabel={runName(row)}
+              reference={lapSummary}
+              disabled={isPending}
+              onApply={applyReferenceLap}
+              className={styles.reference}
+            />
+          )}
         </div>
       ) : (
         (row.status === "not-processed" || row.status === "failed") && (

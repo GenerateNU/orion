@@ -80,9 +80,22 @@
   cursor: not-allowed;
 }
 
+/* The item's text (Radix ItemText, which drops a className) fills the row, so a
+   label with columns can spread across it. */
+.item > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Every item keeps room for the selected item's check. */
+.indicatorSlot {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 16px;
+}
+
 .indicator {
   display: inline-flex;
-  margin-left: auto;
   color: var(--text-accent);
 }
 
