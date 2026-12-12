@@ -39,6 +39,8 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `ProgressBar`                         | –            | `label` (accessible name), `value` (0–1; leave out for indeterminate).                                                               |
 | `StatTile`                            | Stat Tile    | `label`, `value`, `delta` (`{ text, better }`: green or red) or `note` (gold, e.g. "Session best"); `size="sm"` for narrow panels.   |
 
+A `Select` option's `label` is usually text, but can be markup, e.g. columns (`ReferenceLapPicker`).
+
 Run-specific components built on these live next to their feature, e.g.
 `components/runs/StatusBadge` (Figma "Status Badge": `status`, `detail`, `size`: `s` or `l`). The rest of the
 Figma "Runs, Laps & Signals" and "Data Viz" pieces:
@@ -80,10 +82,19 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
 - `components/runs/DayRunRow` (Run Row): `row`, `selected`, `onSelect`. Route icon, run name with
   the full run id in an ⓘ tooltip, its date-time (named runs only), duration, StatusBadge. The
   whole row is a button.
-- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue`. Run name with
-  Re-run (loaded runs), Laps / Best lap StatTiles (`useRunLapSummary`), then Open
-  dashboard, or RunActions' Queue/Retry pipeline for runs that aren't loaded. While the pipeline
-  is queued or running, a PipelineLoader below; a re-run keeps its stats and Open dashboard.
+- `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue` (queues the
+  whole pipeline, or with a `step`, that step and every later one). Run name with Re-run (loaded
+  runs), Laps / Best lap StatTiles (`useRunLapSummary`), then Open dashboard, or RunActions'
+  Queue/Retry pipeline for runs that aren't loaded. A loaded run with 2+ laps also gets a
+  ReferenceLapPicker on the right of Open dashboard, and a warning note (with Apply when it would
+  help) when the picked reference lap isn't the one used. While the pipeline is queued or
+  running, a PipelineLoader below; a re-run keeps its stats and Open dashboard.
+- `components/runs/ReferenceLapPicker` (–): `runId`, `runLabel`, `reference` (the lap summary),
+  `disabled`, `onApply`, `className`. A ghost button saying which lap the ideal lap is built from
+  ("Reference: Lap 5 (auto)", wording in `utils/referenceLap.ts`). It opens a Modal with a Select:
+  Automatic, then every lap as number / time / gap to the fastest lap. Save sends
+  `PUT /runs/{id}/reference-lap`, closes, then calls `onApply` to queue the lap progress step
+  (docs/lap_progress.md).
 - `components/runs/PipelineLoader` (–): `label` (the progress bar's accessible name), `detail`
   (e.g. "· #2 in queue"), `state` (`queued` | `running` | `done` | `failed`). 14 tiles that light
   up red under a quiet `RaceCar`, with a checkered flag and a status line below. Queued: the car

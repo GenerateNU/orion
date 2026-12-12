@@ -135,6 +135,30 @@ percent. It reads the step's `ideal_lap` rows (`select_ideal_lap`), so it's exac
 the line the step measured along. 404 for a run with no rows: fewer than 3 laps, or
 not processed by the lap progress step since `ideal_lap` was added.
 
+### Picking the reference lap
+
+`PUT /runs/{run_id}/reference-lap` with `{"requested_lap_id": 4}` (or `null` for
+automatic) saves the user's pick to `reference_lap.requested_lap_id` and returns the
+row. 404 for an unknown run, 422 for a lap the run doesn't have (any of its laps is
+allowed, even the first or last). It only saves: nothing is rebuilt until the lap
+progress step runs again.
+
+So the frontend applies a pick with two requests: the `PUT`, then, once it has
+returned, `POST /pipeline/runs` with `{"run_id": ..., "step": "lap_progress_step"}`.
+The `PUT` commits before it responds, so the step always reads the new pick. One
+request that saves and queues would either commit inside a service (against the
+one-commit-per-request rule) or let the worker start the job before the commit and
+read the old pick. If the second request fails (409: the run already has a job; 502:
+the pipeline is unreachable), the pick stays saved but not applied, and the panel
+offers to apply it.
+
+`GET /runs/{run_id}/laps/summary` reports both columns, `requested_lap_id` and
+`used_lap_id`, for the calendar's day panel. Its reference lap button
+(`ReferenceLapPicker`) says which lap is used, e.g. "Reference: Lap 5 (auto)", and a
+note explains when the pick isn't the lap used: not applied yet (with Apply), or a
+lap the run no longer has. A run the step hasn't processed since `reference_lap`
+was added has no lap used yet, so its button just says "Reference: Auto".
+
 ## Constants
 
 At the top of `lap_progress_utils.py`. They are starting values, checked on a
@@ -172,4 +196,7 @@ handful of runs.
 | `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py`, `ideal_lap_model.py` | The `lap_progress` and `ideal_lap` tables |
 | `services/backend/src/orion_backend/services/sensor_service.py` | `get_lap_sensor_data` |
 | `services/backend/src/orion_backend/services/ideal_lap_service.py` | `GET /runs/{run_id}/ideal-lap` |
-| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py` | Tests |
+| `packages/orion_core/src/orion_core/models/orion/reference_lap_model.py` | The `reference_lap` table |
+| `services/backend/src/orion_backend/services/reference_lap_service.py` | `PUT /runs/{run_id}/reference-lap` |
+| `frontend/src/components/runs/ReferenceLapPicker.tsx`, `frontend/src/utils/referenceLap.ts` | The day panel's reference lap button and picker, and its wording |
+| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py`, `test_reference_lap.py` | Tests |
