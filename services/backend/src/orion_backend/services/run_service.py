@@ -13,6 +13,7 @@ from orion_backend.core.exceptions import (
     UpstreamError,
 )
 from orion_backend.repositories.penelope_run_repository import PenelopeRunRepository
+from orion_backend.repositories.reference_lap_repository import ReferenceLapRepository
 from orion_backend.repositories.run_repository import RunRepository
 from orion_backend.schemas.run_schema import (
     LapResponse,
@@ -36,6 +37,7 @@ class RunService:
 
     def __init__(self, db: AsyncSession, penelope_db: AsyncSession | None = None):
         self.repository = RunRepository(db)
+        self.reference_laps = ReferenceLapRepository(db)
         self.penelope_repository = (
             PenelopeRunRepository(penelope_db) if penelope_db is not None else None
         )
@@ -107,13 +109,15 @@ class RunService:
         )
 
     async def get_lap_summary(self, run_id: str) -> RunLapSummaryResponse:
-        """Lap count and fastest lap. A run the lap step hasn't processed has no laps
-        (count 0, best `null`); an unknown run is a NotFoundError."""
+        """Lap count, fastest lap, and the lap the ideal lap is built from. A run the
+        lap step hasn't processed has no laps (count 0, best `null`); an unknown run
+        is a NotFoundError."""
         if await self.repository.get_run(run_id) is None:
             raise NotFoundError("Run", run_id)
         laps = await self.repository.list_laps(run_id)
         # Laps come in lap order, so min() keeps the earliest lap on a tie.
         best = min(laps, key=lambda lap: lap.end_time - lap.start_time, default=None)
+        reference = await self.reference_laps.get(run_id)
         return RunLapSummaryResponse(
             run_id=run_id,
             lap_count=len(laps),
@@ -121,6 +125,8 @@ class RunService:
             best_lap_time_s=(
                 (best.end_time - best.start_time).total_seconds() if best else None
             ),
+            requested_lap_id=reference.requested_lap_id if reference else None,
+            used_lap_id=reference.used_lap_id if reference else None,
         )
 
     # ------------------------------------------------------------------------

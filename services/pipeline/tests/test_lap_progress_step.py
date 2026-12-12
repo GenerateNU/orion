@@ -119,7 +119,13 @@ def run_step(
     the writer mock).
     """
     reader = MagicMock()
-    requested = pd.DataFrame({"requested_lap_id": [requested_lap_id]})
+    requested = pd.DataFrame(
+        {
+            "run_id": ["run-1"],
+            "requested_lap_id": [requested_lap_id],
+            "used_lap_id": [None],
+        }
+    )
     reader.read_frame.side_effect = [laps, requested, positions]
     writer = MagicMock()
     LapProgressStep(reader=reader, writer=writer).run(

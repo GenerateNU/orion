@@ -85,6 +85,57 @@ class RunLapSummaryResponse(BaseModel):
         ),
         examples=[39.93],
     )
+    requested_lap_id: int | None = Field(
+        default=None,
+        description=(
+            "The lap a user picked to build the ideal lap from "
+            "(`PUT /runs/{run_id}/reference-lap`). `null` means automatic."
+        ),
+        examples=[4],
+    )
+    used_lap_id: int | None = Field(
+        default=None,
+        description=(
+            "The lap the ideal lap was built from, by the lap progress step's last "
+            "run. When `requested_lap_id` is set and differs, the pick isn't applied "
+            "yet (its job hasn't run or finished) or couldn't be (that lap no longer "
+            "exists). `null` if the step hasn't run since the run was processed, or "
+            "found no lap."
+        ),
+        examples=[4],
+    )
+
+
+class ReferenceLapResponse(BaseModel):
+    """A run's `reference_lap` row, as returned by `PUT /runs/{run_id}/reference-lap`."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    run_id: str = Field(description="Penelope run id.", examples=["run-123"])
+    requested_lap_id: int | None = Field(
+        description="The lap the user picked. `null` means automatic.",
+        examples=[4],
+    )
+    used_lap_id: int | None = Field(
+        description=(
+            "The lap the ideal lap is currently built from. Unchanged by saving a "
+            "pick, until the lap progress step runs again. `null` if it hasn't run "
+            "since the run was processed, or found no lap."
+        ),
+        examples=[2],
+    )
+
+
+class ReferenceLapRequest(BaseModel):
+    """Body of `PUT /runs/{run_id}/reference-lap`."""
+
+    requested_lap_id: int | None = Field(
+        description=(
+            "The lap to build the run's ideal lap from, any of its laps (even the "
+            "first or last). `null` picks automatically: the most typical lap."
+        ),
+        examples=[4],
+    )
 
 
 RUN_NAME_MAX_LENGTH = 100

@@ -188,10 +188,27 @@ def select_laps(run_id: str) -> Select[Lap]:
     return select(Lap).where(Lap.run_id == run_id).order_by(Lap.lap_id)
 
 
-def select_requested_lap_id(run_id: str) -> Select[int | None]:
-    """The lap a user picked to build the run's ideal lap from; NULL means
-    automatic. Returns no row if the run has no `reference_lap` row."""
-    return select(ReferenceLap.requested_lap_id).where(ReferenceLap.run_id == run_id)
+def select_reference_lap(run_id: str) -> Select[ReferenceLap]:
+    """The run's `reference_lap` row. Returns no row if it has none yet."""
+    return select(ReferenceLap).where(ReferenceLap.run_id == run_id)
+
+
+def upsert_requested_lap_id(
+    run_id: str, requested_lap_id: int | None
+) -> ReturningInsert[ReferenceLap]:
+    """Save the lap picked by a user to build the run's ideal lap from (None for
+    automatic), creating its `reference_lap` row if needed, and return the row.
+    Never changes the pipeline's `used_lap_id`."""
+    stmt = insert(ReferenceLap).values(run_id=run_id, requested_lap_id=requested_lap_id)
+    return (
+        stmt.on_conflict_do_update(
+            index_elements=[ReferenceLap.run_id],
+            set_={"requested_lap_id": stmt.excluded.requested_lap_id},
+        )
+        .returning(ReferenceLap)
+        # Refresh a row the session already loaded, rather than return it stale.
+        .execution_options(populate_existing=True)
+    )
 
 
 def upsert_used_lap_id(run_id: str, used_lap_id: int | None) -> Insert:

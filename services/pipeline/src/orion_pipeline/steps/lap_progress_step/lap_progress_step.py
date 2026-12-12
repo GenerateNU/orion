@@ -7,7 +7,7 @@ import pandas as pd
 from orion_core.queries.orion_queries import (
     select_estimated_positions,
     select_laps,
-    select_requested_lap_id,
+    select_reference_lap,
 )
 from orion_pipeline.clients.oriondb_client import OrionDBClient
 from orion_pipeline.geo import to_lat_lon, to_local_xy
@@ -126,7 +126,7 @@ class LapProgressStep(PipelineStep):
 
     def _read_requested_lap_id(self, run_id: str) -> int | None:
         """The lap the user picked, or None for automatic (also with no row)."""
-        rows = self.reader.read_frame(select_requested_lap_id(run_id))
+        rows = self.reader.read_frame(select_reference_lap(run_id))
         if rows.empty or pd.isna(rows["requested_lap_id"].iloc[0]):
             return None
         return int(rows["requested_lap_id"].iloc[0])
