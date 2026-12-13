@@ -1,19 +1,9 @@
 # Lap detection
 
-**Status: issue #55.** The logic is implemented and unit tested. `LapStep` is
-imported in `steps/__init__.py`, so it's registered, but its dependency
-`state_step` doesn't exist yet (see section 12).
-
-| Exists | Doesn't exist yet |
-| --- | --- |
-| This design doc | `state_step`, which `LapStep` depends on |
-| `LapStep` (`lap_step.py`) | A pytest job in CI |
-| `lap_utils.py`: the `Gate` dataclass and every helper | Tuning the tunables against real runs |
-| The `lap_*` tunables on `Settings` and `RunContext` | |
-| The `laps` table model and its Alembic migration | |
-| Unit tests: `tests/test_lap_utils.py` and `tests/test_lap_step.py` | |
-
-Section 13 lists what's left, in order.
+**Status: done (issue #55).** `LapStep` is implemented, unit tested, registered,
+and runs in every pipeline job after `state_step`. Its gate width was checked
+against two real runs ([lap_validation/](lap_validation/README.md)). Section 13
+lists what's left.
 
 ---
 
@@ -27,15 +17,17 @@ that first.
 The pipeline runs these steps in order:
 
 ```
-clean_step  ──►  state_step  ──►  lap_step
+clean_step  ──►  state_step  ──►  lap_step  ──►  lap_progress_step
 (Penelope)       (cleaned_data)   (estimated_car_state)
-                  NOT built yet    this doc
+                                   this doc
 ```
 
 - `clean_step` reads raw readings from Penelope and writes `cleaned_data`.
-- `state_step` will read `cleaned_data` and write `estimated_car_state`: where
-  the car is at each moment. It isn't built yet.
+- `state_step` reads `cleaned_data` and writes `estimated_car_state`: where
+  the car is every 10 ms.
 - `lap_step` reads `estimated_car_state` and writes `laps`.
+- `lap_progress_step` uses the laps to give every position a lap percent
+  ([lap_progress.md](lap_progress.md)).
 
 **Goal:** given the car's position over one run, split the run into laps
 without anyone having to configure anything for the track.
@@ -50,7 +42,7 @@ without anyone having to configure anything for the track.
 | **Heading** | The direction the car is driving at a point, as a unit vector (length 1). (0, 0) when the car isn't moving. |
 | **Hitbox** | A small circle (3 m radius by default) around a point. If the car later comes back inside it, it has revisited that spot. |
 | **Revisit** | The car coming back to a spot it already drove over. |
-| **Gate** | The start/finish line: a 10 m segment across the track, perpendicular to the car's heading, centered on the first revisited point. |
+| **Gate** | The start/finish line: a 30 m segment (by default) across the track, perpendicular to the car's heading, centered on the first revisited point. |
 | **Crossing** | The car driving forward through the gate. Each counted crossing ends one lap and starts the next. |
 
 ## 3. Input and output
@@ -82,14 +74,16 @@ The step reads it with `select_estimated_positions(run_id)` in
 - The primary key is (`run_id`, `lap_id`). `lap_id` isn't auto-incremented by
   the database. The step assigns it, starting at 1 for every run and
   increasing by 1.
-- No foreign keys and no extra indexes. The primary key already covers
-  lookups by `run_id`.
+- `run_id` references `runs` (`ON DELETE CASCADE`), and `lap_progress`
+  references (`run_id`, `lap_id`), so its rows go when the laps are replaced.
+  No extra indexes: the primary key already covers lookups by `run_id`.
 - **A point belongs to the lap whose half-open window `[start_time, end_time)`
   contains its time.** Half-open means the start time is included and the
   end time is not. So a point at exactly a lap boundary belongs to the lap
   that starts there.
 - Lap membership comes **only** from these windows. Nothing is written back
-  to `estimated_car_state`.
+  to `estimated_car_state`; `lap_progress_step` records each position's lap
+  in `lap_progress`.
 
 ## 4. Approach
 
@@ -128,8 +122,8 @@ point, the open lap, the last crossing time) and still missed some crossings
 at page boundaries. With the whole run in one frame, every helper is a pure
 function of arrays, and there are no page-boundary cases at all.
 
-`pagination_key` is still set, because `PipelineStep` requires it, but
-`extract` doesn't use it.
+`extract` uses the base class's `_read_whole_run`, so `LapStep` sets no
+`pagination_key`.
 
 ### Why this method
 
@@ -149,7 +143,7 @@ loop, and every piece is simple geometry that can be unit tested on its own.
 ## 5. Converting to meters
 
 `to_local_xy(lat, lon)` in `orion_pipeline/geo.py`, shared with state
-estimation (which also uses its inverse, `to_lat_lon`).
+estimation and lap progress (which also use its inverse, `to_lat_lon`).
 
 Latitude and longitude are **angles**, not distances, so a "3 m" hitbox can't
 be measured in degrees:
@@ -185,7 +179,7 @@ track (a few hundred meters), the error is negligible.
 ### Downsampling
 
 The search only looks at **every 5th point**
-(`lap_gate_search_sample_every = 5`). This is a deliberate speed decision.
+(`gate_search_sample_every = 5`). This is a deliberate speed decision.
 
 - Set it to 1 to search every point. Nothing else has to change.
 - Finding crossings always uses every point.
@@ -195,8 +189,8 @@ finer than the 3 m hitbox.
 
 ### Headings
 
-`headings(x, y)` gives the unit heading at every point, from its neighbors
-(`np.gradient`):
+`headings(x, y)` (in `geo.py`) gives the unit heading at every point, from its
+neighbors (`np.gradient`):
 
 - At an interior point, the heading points from the point before it to the
   point after it.
@@ -216,7 +210,7 @@ neighbors are 5 points away.
 
 ### Distance driven
 
-`distance_driven(x, y)` is the running total (cumsum) of the straight-line
+`distance_driven(x, y)` (in `geo.py`) is the running total (cumsum) of the straight-line
 step between consecutive points, starting at 0.
 
 **Example:** points (0, 0), (3, 4), (6, 8) give 0, 5, 10. (Each step is a
@@ -231,12 +225,12 @@ distance check stops that.
 An earlier point P is a **candidate** for a later point Q when all four of
 these are true:
 
-1. **Q is inside P's hitbox:** `(xQ - xP)^2 + (yQ - yP)^2 <= lap_hitbox_radius_m^2`.
+1. **Q is inside P's hitbox:** `(xQ - xP)^2 + (yQ - yP)^2 <= hitbox_radius_m^2`.
    Comparing squared distances avoids a square root.
-2. **Enough time has passed:** `time_s[Q] - time_s[P] >= lap_min_revisit_time_s`
+2. **Enough time has passed:** `time_s[Q] - time_s[P] >= min_revisit_time_s`
    (5 s). Consecutive points are always inside each other's hitboxes, and
    this excludes them.
-3. **Enough distance was driven:** `distance_m[Q] - distance_m[P] >= lap_min_revisit_distance_m`
+3. **Enough distance was driven:** `distance_m[Q] - distance_m[P] >= min_revisit_distance_m`
    (50 m). This excludes a parked or crawling car.
 4. **P is moving:** its heading isn't (0, 0), so the gate has a direction.
 
@@ -253,8 +247,8 @@ these are true:
    (`np.searchsorted`) finds that index for every Q in one call:
 
    ```
-   time_cut     = searchsorted(time_s, time_s - lap_min_revisit_time_s, side="right")
-   distance_cut = searchsorted(distance_m, distance_m - lap_min_revisit_distance_m, side="right")
+   time_cut     = searchsorted(time_s, time_s - min_revisit_time_s, side="right")
+   distance_cut = searchsorted(distance_m, distance_m - min_revisit_distance_m, side="right")
    cutoff       = min(time_cut, distance_cut, index of Q)
    ```
 
@@ -282,26 +276,26 @@ The `Gate` dataclass stores:
 | --- | --- |
 | `x`, `y` | The gate center: the revisited point P |
 | `heading_x`, `heading_y` | The unit heading at P: the direction the car drives through the gate |
-| `half_width_m` | How far the gate reaches on each side of its center (`lap_gate_half_width_m`, 15 m) |
+| `half_width_m` | How far the gate reaches on each side of its center (`gate_half_width_m`, 15 m) |
 
 The gate line goes through the center, perpendicular to the heading, and is
 `2 × half_width_m` (30 m) long.
 
 ```
-                         ▲ left = +5
+                         ▲ left = +15
  ════════════════════════╪════════════════════  track edge
                          │
      car ───►         center ──────► heading      (heading, +x)
                          │
  ════════════════════════╪════════════════════  track edge
-                         ▼ left = −5
+                         ▼ right = −15
 
         behind the line: ahead < 0  │  past the line: ahead >= 0
 ```
 
 **Why the gate is wider than the hitbox.** The revisit point was within 3 m
 (the hitbox radius) of the center, so the car's path on later laps goes
-within about 3 m of it too. The gate reaches 5 m on each side, so those
+within about 3 m of it too. The gate reaches 15 m on each side, so those
 passes cross the line comfortably inside it, with room for the driver taking
 a slightly different line.
 
@@ -375,11 +369,11 @@ and `left = y`.
 
 ### Minimum lap time
 
-`apply_min_lap_time(start_time, crossing_times, lap_min_lap_time_s)`.
+`apply_min_lap_time(start_time, crossing_times, min_lap_time_s)`.
 
 Crossings are processed in order, starting from the run's start time as the
 first lap boundary. A crossing is **kept** only if it's at least
-`lap_min_lap_time_s` (10 s) after the last boundary. Each kept crossing
+`min_lap_time_s` (10 s) after the last boundary. Each kept crossing
 becomes the new boundary; dropped ones don't.
 
 This drops:
@@ -434,7 +428,8 @@ A run from 12:00:00 to 12:02:40, with counted crossings at 12:01:05 and
 A known edge: under `[start, end)`, the run's very last point has
 `time = end_time` of the final lap, so it's excluded from every lap.
 **Whoever later assigns points to laps should treat the final lap's end as
-inclusive.** This isn't handled in code now.
+inclusive.** `lap_progress_step` does (`assign_lap_ids` in
+`lap_progress_utils.py`), so the final point gets the final lap there.
 
 ## 9. Edge cases
 
@@ -443,34 +438,34 @@ inclusive.** This isn't handled in code now.
 | Empty run (no rows) | `extract` yields nothing, so `transform` never runs and nothing is written. The run's old laps are still deleted by `prepare`. |
 | No revisit (e.g. a straight acceleration run) | No gate. One lap: (1, first time, last time). |
 | Gate at the run's first point | The first point is on the line, not behind it, so it's not a crossing. Lap 1 starts there anyway. |
-| Starting just behind the line | The first crossing is within `lap_min_lap_time_s` of the start, so it's dropped. |
-| Out-lap from the pits | If the pit lane passes through the gate more than `lap_min_lap_time_s` after the start, that pass ends lap 1 (the out-lap). If sooner, the out-lap joins lap 1. |
+| Starting just behind the line | The first crossing is within `min_lap_time_s` of the start, so it's dropped. |
+| Out-lap from the pits | If the pit lane passes through the gate more than `min_lap_time_s` after the start, that pass ends lap 1 (the out-lap). If sooner, the out-lap joins lap 1. |
 | Car parked at the start | Its points are 0 m driven apart, so they can't revisit each other. A parked point with no heading can't be the gate center. |
 | Car standing still mid-run | Its distance driven doesn't grow, so it fails the distance check and can't revisit itself. |
-| GPS jitter at the line (forward, back, forward) | The backward step isn't counted, and the second forward step is within `lap_min_lap_time_s` of the first, so only one crossing counts. |
+| GPS jitter at the line (forward, back, forward) | The backward step isn't counted, and the second forward step is within `min_lap_time_s` of the first, so only one crossing counts. |
 | Crossing the gate's extended line elsewhere | `|left|` at the line is more than `half_width_m`, so it isn't counted. |
 | Driving through the gate backwards | `ahead(A) >= 0`, so condition 1 fails and it isn't counted. |
 | The run's last point is a crossing | It isn't added again as the end time. No empty final lap. |
-| The run's final point | Excluded from the final lap by the half-open rule. Consumers should treat the final lap's end as inclusive (section 8). |
+| The run's final point | Excluded from the final lap by the half-open rule. Consumers should treat the final lap's end as inclusive (section 8); `lap_progress_step` does. |
 
 ## 10. Tunables
 
-The tunables are `lap_*` fields on `Settings` (`orion_core/settings.py`), so
-they can be set per environment with `LAP_*` variables (see `.env.example`).
-`PipelineRunner` copies them onto `RunContext`, and `LapStep` passes them
-into the `lap_utils` functions as arguments, so `lap_utils` stays pure.
-Tests can override them per run with `RunContext(run_id=..., lap_...=...)`.
+The tunables are fields of the frozen `LapConfig` dataclass in `lap_step.py`.
+`LapStep` takes one (`LapStep(reader, writer, config=LapConfig(...))`, the
+defaults if left out) and passes its values into the `lap_utils` functions as
+arguments, so `lap_utils` stays pure. They are not environment settings:
+change a default in `LapConfig` to change it for every run.
 
-They are **untuned starting guesses**.
+Apart from the gate half-width, they are **untuned starting guesses**.
 
-| Setting (env var) | Default | Meaning | Tradeoff |
+| `LapConfig` field | Default | Meaning | Tradeoff |
 | --- | --- | --- | --- |
-| `lap_hitbox_radius_m` (`LAP_HITBOX_RADIUS_M`) | 3.0 | Radius of each point's hitbox, in meters | Bigger finds a revisit more easily (the driver's line varies lap to lap), but risks false revisits where two parts of the track come close. Smaller is stricter but may miss the revisit if the line changes. |
-| `lap_min_revisit_time_s` (`LAP_MIN_REVISIT_TIME_S`) | 5.0 | Minimum time between two points for a revisit to count | Too small lets slow driving match itself. Too large could skip a very short loop. |
-| `lap_min_revisit_distance_m` (`LAP_MIN_REVISIT_DISTANCE_M`) | 50.0 | Minimum distance driven between two points for a revisit to count | Too small lets a slowly creeping car match itself. Too large misses tracks shorter than it (not realistic for FSAE). |
-| `lap_gate_search_sample_every` (`LAP_GATE_SEARCH_SAMPLE_EVERY`) | 5 | The gate search only looks at every Nth point | Bigger is faster but spaces sampled points further apart. Set to 1 to use every point. |
-| `lap_gate_half_width_m` (`LAP_GATE_HALF_WIDTH_M`) | 15.0 | The gate reaches this far on each side of its center (30 m total) | Wider tolerates different racing lines, but risks catching a nearby, parallel part of the track. Should stay larger than the hitbox radius. Raised from 5.0 after run `80a58216-3dae-4c3d-ac69-f4afff3f928f`: the car's line spread about 20 m across the track at the gate, so a 10 m gate counted 3 of 8 passes. The count stopped changing from 12.5 m up to 30 m. |
-| `lap_min_lap_time_s` (`LAP_MIN_LAP_TIME_S`) | 10.0 | Minimum time between two lap boundaries | Bigger suppresses more jitter, but must stay below the fastest real lap. |
+| `hitbox_radius_m` | 3.0 | Radius of each point's hitbox, in meters | Bigger finds a revisit more easily (the driver's line varies lap to lap), but risks false revisits where two parts of the track come close. Smaller is stricter but may miss the revisit if the line changes. |
+| `min_revisit_time_s` | 5.0 | Minimum time between two points for a revisit to count | Too small lets slow driving match itself. Too large could skip a very short loop. |
+| `min_revisit_distance_m` | 50.0 | Minimum distance driven between two points for a revisit to count | Too small lets a slowly creeping car match itself. Too large misses tracks shorter than it (not realistic for FSAE). |
+| `gate_search_sample_every` | 5 | The gate search only looks at every Nth point | Bigger is faster but spaces sampled points further apart. Set to 1 to use every point. |
+| `gate_half_width_m` | 15.0 | The gate reaches this far on each side of its center (30 m total) | Wider tolerates different racing lines, but risks catching a nearby, parallel part of the track. Should stay larger than the hitbox radius. Raised from 5.0 after run `80a58216-3dae-4c3d-ac69-f4afff3f928f`: the car's line spread about 20 m across the track at the gate, so a 10 m gate counted 3 of 8 passes. The count stopped changing from 12.5 m up to 30 m, and run `212c3dc4` needed at least 15 m ([lap_validation/](lap_validation/README.md)). |
+| `min_lap_time_s` | 10.0 | Minimum time between two lap boundaries | Bigger suppresses more jitter, but must stay below the fastest real lap. |
 
 ## 11. Known limitations
 
@@ -493,18 +488,16 @@ These are deliberately not handled in this design.
   comparing against points in nearby cells) is an option.
 - **The whole run is in memory.** Fine for three columns of a normal run
   (a few MB). A very long run would need paging again.
-- **Untuned defaults.** None of the tunables have been checked against real
-  runs.
+- **Mostly untuned defaults.** Only the gate half-width has been checked
+  against real runs (two of them, in [lap_validation/](lap_validation/README.md)).
 
 ## 12. Code layout
 
 | File | What it is |
 | --- | --- |
-| `services/pipeline/src/orion_pipeline/steps/lap_step/lap_step.py` | `LapStep`: `extract` (one query for the whole run) and `transform` (the four stages in section 4). |
+| `services/pipeline/src/orion_pipeline/steps/lap_step/lap_step.py` | `LapStep`: `extract` (one query for the whole run) and `transform` (the four stages in section 4), and `LapConfig`, the tunables (section 10). |
 | `services/pipeline/src/orion_pipeline/steps/lap_step/lap_utils.py` | The `Gate` dataclass and the pure geometry helpers. |
-| `services/pipeline/src/orion_pipeline/geo.py` | `EARTH_RADIUS_M`, `to_local_xy` and `to_lat_lon`, shared with state estimation. |
-| `packages/orion_core/src/orion_core/settings.py` | The `lap_*` tunables (section 10). |
-| `services/pipeline/src/orion_pipeline/runner/run_context.py` | `RunContext`, which carries the `lap_*` tunables to the step. |
+| `services/pipeline/src/orion_pipeline/geo.py` | `EARTH_RADIUS_M`, `to_local_xy`, `to_lat_lon`, `headings` and `distance_driven`, shared with state estimation and lap progress. |
 | `packages/orion_core/src/orion_core/queries/orion_queries.py` | `select_estimated_positions`, the step's query. |
 | `packages/orion_core/src/orion_core/models/orion/laps_model.py` | The `Lap` model (`laps` table). |
 | `packages/orion_core/alembic/versions/20261026_466a05a95692_add_laps_table.py` | Migration that creates (and on downgrade drops) `laps`. |
@@ -516,8 +509,8 @@ These are deliberately not handled in this design.
 | Function | Purpose |
 | --- | --- |
 | `to_local_xy` (in `geo.py`) | Latitude/longitude → local x/y meters (section 5). |
-| `headings` | Unit heading at every point from its neighbors, (0, 0) where not moving. |
-| `distance_driven` | Total distance driven up to every point. |
+| `headings` (in `geo.py`) | Unit heading at every point from its neighbors, (0, 0) where not moving. |
+| `distance_driven` (in `geo.py`) | Total distance driven up to every point. |
 | `find_first_revisit` | Index of the first earlier point the car drives back over while moving, or None. |
 | `find_gate` | Downsample, find the first revisit, and build the `Gate` there, or None. |
 | `find_crossings` | Index of the first point past the gate for every forward pass through it. |
@@ -529,7 +522,7 @@ These are deliberately not handled in this design.
 `LapStep` doesn't override `run` or `prepare`. The base class:
 
 1. Calls `prepare`, which deletes the run's old laps so a re-run replaces
-   them.
+   them (and, through the foreign key, the run's `lap_progress` rows).
 2. Calls `extract`, which reads the whole run with one query and yields it
    as a single frame, or yields nothing for an empty run.
 3. Calls `transform` on that frame and `write`s the laps in one append.
@@ -538,36 +531,23 @@ These are deliberately not handled in this design.
 
 ### Registration
 
-`LapStep` has the `@register_step` decorator and is imported in
-`steps/__init__.py`, so it's registered. **But its dependency `state_step`
-isn't registered, so `ordered_steps()` raises `KeyError: 'state_step'`, and
-every pipeline job fails.** Until `state_step` exists, either remove the
-`lap_step` import from `steps/__init__.py`, or point `depends_on` at the step
-that does write `estimated_car_state`.
+`LapStep` has the `@register_step` decorator, is imported in
+`steps/__init__.py`, and depends on `state_step`, so every full pipeline job
+runs it after state estimation and before `lap_progress_step`.
 
 ### Running the tests
 
 From the repo root:
 
 ```
-uv run --project services/pipeline pytest services/pipeline/tests/test_lap_utils.py services/pipeline/tests/test_lap_step.py
+uv run pytest services/pipeline/tests/test_lap_utils.py services/pipeline/tests/test_lap_step.py
 ```
 
-`RunContext` reads `Settings` at import time, which needs
-`ORION_DATABASE_URL` set in the environment or in `.env` (see
-`.env.example`). `.env` is read from the current directory, which is why the
-tests run from the repo root. The tests never connect to a database, so any
-valid URL works.
+The tests never connect to a database (the clients are mocked).
 
 ## 13. Next steps
 
 In order:
 
-1. **Fix the registration** (section 12) so pipeline jobs don't fail before
-   `state_step` exists.
-2. **Add a pytest job to `BackendCI.yml`.** The pipeline has tests (these and
-   the Kalman filter's), but CI doesn't run them yet.
-3. **Build `state_step`**, so `estimated_car_state` has data.
-4. **Tune the `lap_*` defaults against real runs.**
-5. **Update the pipeline tables in `README.md` and `DevREADME.md`** with the
-   `laps` output table and the step's status.
+1. **Tune the remaining `LapConfig` defaults against more real runs.** Only
+   the gate half-width has been checked so far.

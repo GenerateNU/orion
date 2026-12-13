@@ -14,8 +14,9 @@ car actually drove, and records every mismatch, its cause and the fix.
 **Fix so far:** the gate was too short.
 - Real drivers don't take the same line through the start/finish every lap.
 - The default gate half-width went from 5 m (a 10 m gate) to 15 m (a 30 m
-  gate), in `lap_gate_half_width_m` in
-  [settings.py](../../packages/orion_core/src/orion_core/settings.py).
+  gate). It's now `gate_half_width_m` in `LapConfig`, in
+  [lap_step.py](../../services/pipeline/src/orion_pipeline/steps/lap_step/lap_step.py)
+  (it was `lap_gate_half_width_m` in `settings.py` when this was written).
 - It is covered by `test_default_gate_counts_laps_on_different_lines` in
   [test_lap_utils.py](../../services/pipeline/tests/test_lap_utils.py).
 
