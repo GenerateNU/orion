@@ -21,7 +21,8 @@ from orion_pipeline.steps.step_registry import register_step
 
 @dataclass(frozen=True)
 class LapConfig:
-    """Lap detection tunables (docs/lap_detection.md section 10). Untuned starting guesses."""
+    """Lap detection tunables (docs/lap_detection.md section 10). Starting guesses,
+    except the gate half-width, checked on real runs (docs/lap_validation/)."""
 
     hitbox_radius_m: float = 3.0  # radius of each remembered point's hitbox
     min_revisit_time_s: float = 5.0  # time between two points for a revisit to count

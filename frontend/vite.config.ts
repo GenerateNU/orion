@@ -12,8 +12,8 @@ const alias = Object.fromEntries(
 const envDir = fileURLToPath(new URL("..", import.meta.url));
 
 // The browser always calls relative `/api/...` URLs and Vite forwards them to the
-// backend. That avoids CORS (the backend has no CORS middleware) and lets the same
-// code run locally (backend on :8100) and in Docker (backend at orion-backend:8000).
+// backend (on :8100, from make dev or docker compose). That avoids CORS (the backend
+// has no CORS middleware). In Docker, nginx forwards them instead (docker/nginx.conf).
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir, "");
   const apiTarget = env.API_PROXY_TARGET || "http://localhost:8100";

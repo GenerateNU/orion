@@ -12,7 +12,8 @@ export class ApiError extends Error {
   }
 }
 
-// Relative base: the Vite dev server proxies /api to the backend (see vite.config.ts).
+// Relative base: the Vite dev server (vite.config.ts) or, in Docker, nginx
+// (docker/nginx.conf) forwards /api to the backend.
 const client = axios.create({
   baseURL: "/api/v1",
   headers: { Accept: "application/json" },
@@ -31,7 +32,7 @@ function toApiError(error: unknown): unknown {
   const body = ErrorResponseSchema.safeParse(data);
 
   // Our NotFoundError always names the resource. A bare 404 means the route itself
-  // doesn't exist, e.g. a pipeline stage whose backend isn't built yet.
+  // doesn't exist, e.g. a backend older than this frontend.
   if (status === 404 && !(body.success && body.data.resource_type)) {
     const route = `${error.config?.method?.toUpperCase() ?? "GET"} ${error.config?.url ?? ""}`;
     return new ApiError(status, `${route} isn't available on the backend yet.`);
