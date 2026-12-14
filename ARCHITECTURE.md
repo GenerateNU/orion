@@ -172,7 +172,8 @@ Every per-run output table references `runs` with `ON DELETE CASCADE`, and
 | `lap_progress`        | lap progress step           | Lap and lap percent of every estimated position ([lap_progress.md](lap_progress.md)). |
 | `ideal_lap`           | lap progress step           | The ideal lap the percentages are measured along, one point per meter. |
 | `reference_lap`       | backend (`requested_lap_id`), lap progress step (`used_lap_id`) | The lap the ideal lap is built from. |
-| `graph_tabs`          | backend (`PUT /graph-tabs`) | One row: the dashboard's graph tabs as JSONB, shared by everyone. |
+| `graph_tab_profiles`  | backend (`/graph-tab-profiles`) | Named dashboard graph setups: `name` and `tabs` (JSONB). Names are unique ignoring case. |
+| `graph_tab_shares`    | backend (`POST /graph-tab-shares`) | Frozen copies of a setup for share links (`?setup=<id>`). Never edited. |
 
 `sensors` and `sensor_sources` are seeded from `orion_core/db/sensor_catalog.py`,
 which is the source of truth for the mapping. Edit the catalog and re-run
@@ -398,7 +399,8 @@ only      domain      statement,
 | `GET /runs/{run_id}/sensors/data?sensors=&start=&end=` | Penelope `data` (by `raw_tag`). Lagged GPS sensors are time-corrected: from OrionDB `cleaned_data` once the run is cleaned, else by `GPS_TIME_OFFSET_S` |
 | `GET /runs/{run_id}/laps/sensors/data?sensors=&lap_ids=&start_percent=&end_percent=` | The same readings for each lap's lap percent window, each tagged with a `lap_percent` from OrionDB `lap_progress` |
 | `GET /runs/{run_id}/state?start=&end=`  | OrionDB `estimated_car_state`, with each position's `lap_percent` |
-| `GET /graph-tabs`, `PUT /graph-tabs`    | OrionDB `graph_tabs`; `PUT` replaces the whole list (422 on duplicate tab or graph ids) |
+| `/graph-tab-profiles` (`GET`, `POST`, `GET/PATCH/DELETE /{id}`, `PUT /{id}/tabs`) | OrionDB `graph_tab_profiles`; `PUT …/tabs` replaces the whole list |
+| `POST /graph-tab-shares`, `GET /graph-tab-shares/{id}` | OrionDB `graph_tab_shares` |
 | `POST /pipeline/runs`, `GET /pipeline/runs`, `GET /pipeline/runs/{id}` | forwarded to the pipeline API |
 
 The time-series routes require `start` and `end` (or lap ids), so a single
@@ -417,7 +419,7 @@ those schemas mirror the backend's Pydantic models.
 | ------------------------ | ---------------- | ---------------------------------------------------------- |
 | `/`                      | –                | Redirects to `/runs`.                                      |
 | `/runs`                  | `RunsView`       | Merges Penelope runs, OrionDB runs and pipeline jobs, with a status per run, onto a month calendar. A side panel lists the selected day's runs, with search, rename, lap stats, the reference lap picker, and Queue/Re-run. Selection in `?month=&day=&run=`. |
-| `/runs/$runId/dashboard` | `DashboardView`  | The lap strip and track map beside the sensor charts (shared graph tabs). With laps and lap percents ("lap mode"), picked laps are plotted against lap percent instead of time. |
+| `/runs/$runId/dashboard` | `DashboardView`  | The lap strip and track map beside the sensor charts (graph tabs from a saved profile, or a `?setup=` share). With laps and lap percents ("lap mode"), picked laps are plotted against lap percent instead of time. |
 | `/components`            | `ComponentsView` | Dev builds only: a gallery of `components/ui` ([README](../frontend/src/components/ui/README.md)). |
 
 How the dashboard handles data:
