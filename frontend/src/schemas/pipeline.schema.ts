@@ -22,7 +22,13 @@ export type PipelineRunResponse = z.infer<typeof PipelineRunResponseSchema>;
 
 export type PipelineRunCreate = {
   run_id: string;
+  // Start from this step and run every step after it; leave out for the whole pipeline.
+  step?: string;
 };
+
+// The last step: rebuilds the ideal lap and every lap percentage, e.g. after the
+// user picks a reference lap.
+export const LAP_PROGRESS_STEP = "lap_progress_step";
 
 export type PipelineRunFilters = {
   run_id?: string;

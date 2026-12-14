@@ -19,7 +19,8 @@ type DayRunsPanelProps = {
   nearestDays: readonly { day: DayKey; runCount: number }[];
   onSelectRun: (runId: string) => void;
   onSelectDay: (day: DayKey) => void;
-  onQueue: (runId: string) => void;
+  // Queues the whole pipeline for the run, or `step` and every step after it.
+  onQueue: (runId: string, step?: string) => void;
 };
 
 const plural = (count: number) => (count === 1 ? "1 run" : `${count} runs`);

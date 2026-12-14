@@ -156,11 +156,12 @@ export default function RunsView() {
   };
 
   const [pendingRunId, setPendingRunId] = useState<string | null>(null);
+  // Queues the whole pipeline, or `step` and every step after it.
   const handleQueue = useCallback(
-    async (runId: string) => {
+    async (runId: string, step?: string) => {
       setPendingRunId(runId);
       try {
-        await triggerPipeline({ run_id: runId });
+        await triggerPipeline({ run_id: runId, step });
       } catch {
         // Shown above the calendar via triggerPipelineError.
       } finally {

@@ -12,7 +12,7 @@ state_step          estimated_car_state: where the car was, 100 times a second
    │
 lap_step            laps: when each lap starts and ends (docs/lap_detection.md)
    │
-lap_progress_step   1. pick the laps the ideal lap can come from
+lap_progress_step   1. pick the laps the ideal lap can come from (or the user's pick)
    │                2. pick the ideal lap from them
    │                3. measure every point along the ideal lap
    ▼
@@ -60,6 +60,20 @@ differs between laps (lower is better):
 | 212c3dc4 | 5.30% | 2.04% | **1.31%** |
 | 3adaad41 | 0.77% | 0.62% | **0.47%** |
 
+### A lap the user picked
+
+A user can pick the lap to build the ideal lap from instead (`reference_lap`
+`requested_lap_id`). The step uses it however unusual it is, even the first or last
+lap. Like an automatic pick, it's closed into a loop and smoothed if the run has 3+
+laps, and used as driven otherwise. A partial lap closed into a loop gets a line
+straight back from where it ended to where it started, so it's usually a worse
+ruler.
+
+If the run has no such lap (a later lap step renumbered the laps), or the lap is too
+short to measure along, the step falls back to the automatic pick and logs a
+warning. The job doesn't fail. The user's pick is kept, so the dashboard can show
+that it wasn't used.
+
 ## 3. Measure every point
 
 - **Matching.** Each point is matched to its nearest ideal lap point, where heading
@@ -86,6 +100,18 @@ replaces them. A run with fewer than 3 laps gets `lap_progress` rows but no
 dashboard draws the ideal lap as a closed loop, which would add a false line from
 its end back to its start.
 
+`reference_lap` has one row per run, and each column has one writer:
+
+| Column | Written by | Meaning |
+| --- | --- | --- |
+| `requested_lap_id` | the backend, when a user picks a lap | the user's pick; NULL means automatic |
+| `used_lap_id` | this step | the lap the ideal lap was built from; NULL if there's no ideal lap |
+
+`prepare` sets `used_lap_id` to NULL (the old ideal lap is gone) and `write` sets it
+to the lap it used, creating the row if needed. The step never deletes the row or
+changes `requested_lap_id`, so a re-run keeps the user's pick. When
+`requested_lap_id` is set and differs from `used_lap_id`, the pick wasn't used.
+
 ## 5. Backend
 
 The percentages are on positions (OrionDB), but graphs need them on sensor readings
@@ -108,6 +134,30 @@ track map to draw: `[lat, lon]` every meter round the loop, each with its lap
 percent. It reads the step's `ideal_lap` rows (`select_ideal_lap`), so it's exactly
 the line the step measured along. 404 for a run with no rows: fewer than 3 laps, or
 not processed by the lap progress step since `ideal_lap` was added.
+
+### Picking the reference lap
+
+`PUT /runs/{run_id}/reference-lap` with `{"requested_lap_id": 4}` (or `null` for
+automatic) saves the user's pick to `reference_lap.requested_lap_id` and returns the
+row. 404 for an unknown run, 422 for a lap the run doesn't have (any of its laps is
+allowed, even the first or last). It only saves: nothing is rebuilt until the lap
+progress step runs again.
+
+So the frontend applies a pick with two requests: the `PUT`, then, once it has
+returned, `POST /pipeline/runs` with `{"run_id": ..., "step": "lap_progress_step"}`.
+The `PUT` commits before it responds, so the step always reads the new pick. One
+request that saves and queues would either commit inside a service (against the
+one-commit-per-request rule) or let the worker start the job before the commit and
+read the old pick. If the second request fails (409: the run already has a job; 502:
+the pipeline is unreachable), the pick stays saved but not applied, and the panel
+offers to apply it.
+
+`GET /runs/{run_id}/laps/summary` reports both columns, `requested_lap_id` and
+`used_lap_id`, for the calendar's day panel. Its reference lap button
+(`ReferenceLapPicker`) says which lap is used, e.g. "Reference: Lap 5 (auto)", and a
+note explains when the pick isn't the lap used: not applied yet (with Apply), or a
+lap the run no longer has. A run the step hasn't processed since `reference_lap`
+was added has no lap used yet, so its button just says "Reference: Auto".
 
 ## Constants
 
@@ -146,4 +196,7 @@ handful of runs.
 | `packages/orion_core/src/orion_core/models/orion/lap_progress_model.py`, `ideal_lap_model.py` | The `lap_progress` and `ideal_lap` tables |
 | `services/backend/src/orion_backend/services/sensor_service.py` | `get_lap_sensor_data` |
 | `services/backend/src/orion_backend/services/ideal_lap_service.py` | `GET /runs/{run_id}/ideal-lap` |
-| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py` | Tests |
+| `packages/orion_core/src/orion_core/models/orion/reference_lap_model.py` | The `reference_lap` table |
+| `services/backend/src/orion_backend/services/reference_lap_service.py` | `PUT /runs/{run_id}/reference-lap` |
+| `frontend/src/components/runs/ReferenceLapPicker.tsx`, `frontend/src/utils/referenceLap.ts` | The day panel's reference lap button and picker, and its wording |
+| `services/pipeline/tests/test_lap_progress_utils.py`, `test_lap_progress_step.py`, `services/backend/tests/test_sensor_lap_percent.py`, `test_ideal_lap.py`, `test_reference_lap.py` | Tests |

@@ -35,7 +35,8 @@ import SensorPicker from "./SensorPicker";
 // The right pane: tabs of graphs (state/graphViews.ts), each a channel over time in
 // its own Figma "Plot Card". The active tab is ?view= when that names a tab, else the saved one.
 // Tabs work like a browser's: hover for ×, middle-click closes, double-click renames.
-// The tabs are shared by the team, loaded from and saved to the backend.
+// The tabs belong to the open profile, saved to the backend, or to an unsaved
+// anonymous setup (state/useGraphTabsSync.ts).
 const LAYOUT_OPTIONS = [
   { value: "1", label: "1 column" },
   { value: "2", label: "2 columns" },

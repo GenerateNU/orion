@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -5,8 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from orion_pipeline.geo import FloatArray
 from orion_pipeline.steps.lap_progress_step.lap_progress_utils import (
     IdealLap,
+    IntArray,
     assign_lap_ids,
     build_ideal_lap,
     distance_along,
@@ -67,7 +70,7 @@ def middle_lap_lengths(laps: list[dict[str, Any]]) -> list[float]:
     positions, lap_rows = drive(laps)
     lap_ids = assign_lap_ids(positions["time"], lap_rows)
     kept = middle_laps(positions["x"].to_numpy(), positions["y"].to_numpy(), lap_ids)
-    return [lap.length_m for lap in kept]
+    return [lap.length_m for lap in kept.values()]
 
 
 def circle_lap(
@@ -114,9 +117,11 @@ def test_with_one_lap_the_ideal_lap_is_that_lap_not_closed():
     theta = np.linspace(0, np.pi, 500)
     x, y = RADIUS_M * np.sin(theta), RADIUS_M * (1 - np.cos(theta))
     time_s = np.arange(500, dtype=np.float64) * DT_S
-    ideal = build_ideal_lap(x, y, np.ones(500, dtype=np.int64), time_s)
+    picked = build_ideal_lap(x, y, np.ones(500, dtype=np.int64), time_s)
 
-    assert ideal is not None
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id == 1
     assert ideal.length_m == pytest.approx(np.pi * RADIUS_M, rel=0.01)
     assert (ideal.x[0], ideal.y[0]) == pytest.approx((0.0, 0.0), abs=1e-9)
 
@@ -130,9 +135,11 @@ def test_with_too_few_laps_gps_jumps_dont_count_as_driving():
     x[100] += 5000.0
     times = positions["time"]
     time_s = (times - times.iloc[0]).dt.total_seconds().to_numpy()
-    ideal = build_ideal_lap(x, y, lap_ids, time_s)
+    picked = build_ideal_lap(x, y, lap_ids, time_s)
 
-    assert ideal is not None
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id == 2
     assert ideal.length_m == pytest.approx(2 * LOOP_M, rel=0.01)
 
 
@@ -140,6 +147,101 @@ def test_a_parked_car_has_no_ideal_lap():
     x = np.zeros(100)
     time_s = np.arange(100, dtype=np.float64) * DT_S
     assert build_ideal_lap(x, x, np.ones(100, dtype=np.int64), time_s) is None
+
+
+# ---- A lap the user picked ---------------------------------------------------------
+
+
+def circles(
+    radii: Sequence[float | None],
+) -> tuple[FloatArray, FloatArray, IntArray, FloatArray]:
+    """A run that goes once round a circle per lap, each through the line at (0, 0)
+    heading +x, with the lap's radius. A None lap is parked at the line.
+
+    Returns (x, y, lap_ids, time_s).
+    """
+    theta = np.linspace(0, 2 * np.pi, 500, endpoint=False)
+    xs, ys = [], []
+    for r in radii:
+        xs.append(np.zeros(500) if r is None else r * np.sin(theta))
+        ys.append(np.zeros(500) if r is None else r * (1 - np.cos(theta)))
+    lap_ids = np.repeat(np.arange(1, len(radii) + 1, dtype=np.int64), 500)
+    time_s = np.arange(len(lap_ids), dtype=np.float64) * DT_S
+    return np.concatenate(xs), np.concatenate(ys), lap_ids, time_s
+
+
+# Lap 3 is the odd one out, 8 m wider than the rest.
+ODD_LAP_3 = [RADIUS_M, RADIUS_M, RADIUS_M + 8.0, RADIUS_M + 0.5, RADIUS_M]
+
+
+def test_automatic_pick_names_the_lap_it_used():
+    picked = build_ideal_lap(*circles(ODD_LAP_3))
+
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id in (2, 4)
+    assert ideal.length_m == pytest.approx(LOOP_M, rel=0.02)
+
+
+def test_a_requested_lap_is_used_however_unusual():
+    picked = build_ideal_lap(*circles(ODD_LAP_3), requested_lap_id=3)
+
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id == 3
+    assert ideal.closed
+    assert ideal.length_m == pytest.approx(2 * np.pi * (RADIUS_M + 8.0), rel=0.02)
+
+
+@pytest.mark.parametrize("requested", [1, 5])
+def test_the_first_and_last_laps_can_be_requested(requested):
+    picked = build_ideal_lap(*circles(ODD_LAP_3), requested_lap_id=requested)
+
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id == requested
+    # Closed and smoothed like any lap of a run with 3+ laps.
+    assert ideal.closed
+
+
+@pytest.mark.parametrize(
+    ("radii", "requested"),
+    [
+        (ODD_LAP_3, 9),  # the run has no lap 9 (renumbered since it was picked)
+        ([*ODD_LAP_3, None], 6),  # lap 6 never moves, so it's no ruler
+    ],
+)
+def test_a_requested_lap_that_cant_be_used_falls_back_to_automatic(radii, requested):
+    automatic = build_ideal_lap(*circles(radii))
+    picked = build_ideal_lap(*circles(radii), requested_lap_id=requested)
+
+    assert picked is not None and automatic is not None
+    assert picked[1] == automatic[1]
+    assert picked[0].length_m == automatic[0].length_m
+
+
+@pytest.mark.parametrize("length_m", [1.5, 2.5, 3.5])
+def test_a_requested_lap_too_short_to_smooth_falls_back_to_automatic(length_m):
+    # Lap 3 creeps a few meters along a straight. Closed into a loop, that's an
+    # out-and-back line the spline can't fit.
+    x, y, lap_ids, time_s = circles(ODD_LAP_3)
+    lap3 = lap_ids == 3
+    x[lap3], y[lap3] = np.linspace(0.0, length_m, lap3.sum()), 0.0
+    automatic = build_ideal_lap(x, y, lap_ids, time_s)
+    picked = build_ideal_lap(x, y, lap_ids, time_s, requested_lap_id=3)
+
+    assert picked is not None and automatic is not None
+    assert picked[1] == automatic[1] != 3
+
+
+def test_with_too_few_laps_a_requested_lap_is_used_as_driven():
+    # Lap 2 drove furthest, so it's the automatic pick; the user picked lap 1.
+    picked = build_ideal_lap(*circles([RADIUS_M, RADIUS_M + 8.0]), requested_lap_id=1)
+
+    assert picked is not None
+    ideal, lap_id = picked
+    assert lap_id == 1
+    assert not ideal.closed
 
 
 # ---- Picking the ideal lap ---------------------------------------------------

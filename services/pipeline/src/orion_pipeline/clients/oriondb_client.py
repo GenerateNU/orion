@@ -8,7 +8,11 @@ from psycopg import sql
 from sqlalchemy import delete
 
 from orion_core.models import Base
-from orion_core.queries.orion_queries import select_sensor_sources, update_run
+from orion_core.queries.orion_queries import (
+    select_sensor_sources,
+    update_run,
+    upsert_used_lap_id,
+)
 from orion_pipeline.clients.base_client import BaseClient
 
 logger = logging.getLogger(__name__)
@@ -29,6 +33,13 @@ class OrionDBClient(BaseClient):
         with self.engine.begin() as conn:
             conn.execute(update_run(run_id, start_time=start_time, end_time=end_time))
         logger.info("run %s bounds: %s -> %s", run_id, start_time, end_time)
+
+    def set_used_lap_id(self, run_id: str, used_lap_id: int | None) -> None:
+        """Write which lap the run's ideal lap was built from to `reference_lap`,
+        keeping the user's pick."""
+        with self.engine.begin() as conn:
+            conn.execute(upsert_used_lap_id(run_id, used_lap_id))
+        logger.info("run %s ideal lap built from lap %s", run_id, used_lap_id)
 
     def delete_for_run(self, table: str, run_id: str) -> None:
         """Delete all of `run_id`'s rows in `table`."""

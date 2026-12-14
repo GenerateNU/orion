@@ -3,11 +3,13 @@
 from orion_core.models.orion.base import Base
 from orion_core.models.orion.cleaned_data_model import CleanedData
 from orion_core.models.orion.estimated_car_state_model import EstimatedCarState
-from orion_core.models.orion.graph_tab_model import GraphTab
+from orion_core.models.orion.graph_tab_profile_model import GraphTabProfile
+from orion_core.models.orion.graph_tab_share_model import GraphTabShare
 from orion_core.models.orion.ideal_lap_model import IdealLapPoint
 from orion_core.models.orion.lap_progress_model import LapProgress
 from orion_core.models.orion.laps_model import Lap
 from orion_core.models.orion.pipeline_run_model import PipelineRun, PipelineStatus
+from orion_core.models.orion.reference_lap_model import ReferenceLap
 from orion_core.models.orion.run_model import Run
 from orion_core.models.orion.sensor_sources import SensorSources
 from orion_core.models.orion.sensors import Sensors
@@ -20,10 +22,12 @@ __all__ = [
     "Run",
     "CleanedData",
     "EstimatedCarState",
-    "GraphTab",
+    "GraphTabProfile",
+    "GraphTabShare",
     "IdealLapPoint",
     "Lap",
     "LapProgress",
+    "ReferenceLap",
     "SensorSources",
     "Sensors",
     "UkfState",

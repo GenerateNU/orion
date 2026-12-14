@@ -60,42 +60,75 @@ def assign_lap_ids(times: pd.Series, laps: pd.DataFrame) -> IntArray:
 
 
 def build_ideal_lap(
-    x: FloatArray, y: FloatArray, lap_ids: IntArray, time_s: FloatArray
-) -> IdealLap | None:
-    """The lap every point is measured along: the most typical of the run's middle
-    laps, lightly smoothed.
+    x: FloatArray,
+    y: FloatArray,
+    lap_ids: IntArray,
+    time_s: FloatArray,
+    requested_lap_id: int | None = None,
+) -> tuple[IdealLap, int] | None:
+    """The lap every point is measured along, and the `lap_id` it was built from.
 
-    A run with fewer than 3 laps has no middle lap, so the lap that drove furthest is
-    used instead, as driven: not closed into a loop or smoothed, so that lap reads
-    0-100%. Steps faster than `MAX_SPEED_MPS` are GPS jumps, so they don't count.
-    None if that lap is under a few meters.
-
-    `time_s` is each point's time in seconds since the run's first position.
+    The user's `requested_lap_id` if the run has it, else the most typical middle
+    lap, smoothed. With fewer than 3 laps, the lap is used as driven (not closed or
+    smoothed), and the automatic pick is the lap that drove furthest. None if that
+    lap is under a few meters. `time_s` is seconds since the run's first position.
     """
+    if requested_lap_id is not None:
+        closed = len(np.unique(lap_ids)) >= 3
+        requested = lap_path(x, y, lap_ids, requested_lap_id, closed)
+        if requested is not None:
+            return requested, requested_lap_id
+
     laps = middle_laps(x, y, lap_ids)
     if laps:
-        return smooth_loop(laps[find_medoid(laps)])
+        ids = list(laps)
+        medoid_id = ids[find_medoid([laps[i] for i in ids])]
+        return smooth_loop(laps[medoid_id]), medoid_id
 
     def driven_m(i: int) -> float:
         m = lap_ids == i
         step = np.hypot(np.diff(x[m]), np.diff(y[m]))
         return float(step[step <= MAX_SPEED_MPS * np.diff(time_s[m])].sum())
 
-    furthest = lap_ids == max(np.unique(lap_ids), key=driven_m)
-    ideal = resample(x[furthest], y[furthest], closed=False)
+    furthest_id = int(max(np.unique(lap_ids), key=driven_m))
+    ideal = lap_path(x, y, lap_ids, furthest_id, closed=False)
+    return None if ideal is None else (ideal, furthest_id)
+
+
+def lap_path(
+    x: FloatArray, y: FloatArray, lap_ids: IntArray, lap_id: int, closed: bool
+) -> IdealLap | None:
+    """Lap `lap_id` resampled: closed into a loop and smoothed, or as driven.
+
+    None if the run has no such lap, or it's too short to measure along.
+    """
+    m = lap_ids == lap_id
+    if not m.any():
+        return None
+    path = resample(x[m], y[m], closed=closed)
+    if closed and len(path.x) >= 3:
+        try:
+            path = smooth_loop(path)
+        except ValueError:
+            # The spline can't fit a loop of a few meters, e.g. a short lap closed
+            # into an out-and-back line.
+            return None
     # `loop_directions` needs 3+ points: with fewer, a point's next and previous
     # neighbors are the same point, so its direction is 0/0 (NaN).
-    return ideal if len(ideal.x) >= 3 else None
+    return path if len(path.x) >= 3 else None
 
 
-def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> list[IdealLap]:
-    """Laps other than the first and last, resampled, without merged (too-long) laps."""
+def middle_laps(x: FloatArray, y: FloatArray, lap_ids: IntArray) -> dict[int, IdealLap]:
+    """Laps other than the first and last, resampled, without merged (too-long)
+    laps, by `lap_id`."""
     middle_ids = np.unique(lap_ids)[1:-1]
-    laps = [resample(x[lap_ids == i], y[lap_ids == i]) for i in middle_ids]
+    laps = {int(i): resample(x[lap_ids == i], y[lap_ids == i]) for i in middle_ids}
     if not laps:
-        return []
-    longest_m = MAX_LAP_LENGTH_RATIO * np.median([lap.length_m for lap in laps])
-    return [lap for lap in laps if lap.length_m <= longest_m]
+        return {}
+    longest_m = MAX_LAP_LENGTH_RATIO * np.median(
+        [lap.length_m for lap in laps.values()]
+    )
+    return {i: lap for i, lap in laps.items() if lap.length_m <= longest_m}
 
 
 def resample(

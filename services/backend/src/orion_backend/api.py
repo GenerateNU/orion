@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
 from orion_backend.routes import (
-    graph_tab_route,
+    graph_tab_profile_route,
+    graph_tab_share_route,
     health_route,
     penelope_run_route,
     pipeline_route,
@@ -17,4 +18,5 @@ api_router.include_router(pipeline_route.router)
 api_router.include_router(sensor_route.router)
 api_router.include_router(penelope_run_route.router)
 api_router.include_router(state_route.router)
-api_router.include_router(graph_tab_route.router)
+api_router.include_router(graph_tab_profile_route.router)
+api_router.include_router(graph_tab_share_route.router)

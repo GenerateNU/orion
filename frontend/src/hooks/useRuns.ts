@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ReferenceLapResponseSchema,
   RunLapSummaryResponseSchema,
   RunResponseSchema,
   type RunLapSummaryResponse,
@@ -99,6 +100,7 @@ export const useRunLapSummary = <TData = RunLapSummaryResponse>(
   return {
     lapSummary: query.data,
     lapSummaryIsLoading: query.isLoading,
+    lapSummaryIsFetching: query.isFetching,
     lapSummaryError: query.error,
   };
 };
@@ -120,6 +122,29 @@ export const useRunMutations = () => {
     },
   });
 
+  // Saves the lap to build the run's ideal lap from (null: automatic). Only saves it:
+  // queue the lap progress step afterwards to apply it. Rejects with a 422 ApiError
+  // if the run has no such lap (its laps were re-detected since they were loaded).
+  const setReferenceLapMutation = useMutation({
+    mutationFn: async ({ runId, lapId }: { runId: string; lapId: number | null }) => {
+      const { data } = await axios.put(apiUrls.referenceLap(runId), {
+        requested_lap_id: lapId,
+      });
+      return ReferenceLapResponseSchema.parse(data);
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData<RunLapSummaryResponse>(
+        runDataKeys.lapSummary(saved.run_id),
+        (summary) => summary && { ...summary, requested_lap_id: saved.requested_lap_id },
+      );
+    },
+    // The laps shown may be out of date.
+    onError: (_error, { runId }) => {
+      queryClient.invalidateQueries({ queryKey: runDataKeys.metrics(runId) });
+      queryClient.invalidateQueries({ queryKey: runDataKeys.lapSummary(runId) });
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (runId: string) => {
       await axios.delete(apiUrls.run(runId));
@@ -135,6 +160,8 @@ export const useRunMutations = () => {
   return {
     renameRun: renameMutation.mutateAsync,
     isRenamingRun: renameMutation.isPending,
+    setReferenceLap: setReferenceLapMutation.mutateAsync,
+    isSettingReferenceLap: setReferenceLapMutation.isPending,
     deleteRun: deleteMutation.mutateAsync,
     isDeletingRun: deleteMutation.isPending,
     deleteRunError: deleteMutation.error,

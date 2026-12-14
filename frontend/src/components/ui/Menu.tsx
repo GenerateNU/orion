@@ -10,12 +10,23 @@ type MenuProps = {
   align?: "start" | "center" | "end";
   // preventDefault() here when an item moves focus elsewhere (e.g. opens an input).
   onCloseAutoFocus?: (event: Event) => void;
+  // Controlled: pass both, e.g. to keep the menu open while a form in it is used
+  // (an item's onSelect calls event.preventDefault()) and close it when done.
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 // Figma "Menu": a dropdown of MenuItems, with MenuSeparator between groups.
-export default function Menu({ trigger, children, align = "end", onCloseAutoFocus }: MenuProps) {
+export default function Menu({
+  trigger,
+  children,
+  align = "end",
+  onCloseAutoFocus,
+  open,
+  onOpenChange,
+}: MenuProps) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

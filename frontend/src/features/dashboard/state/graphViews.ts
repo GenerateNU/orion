@@ -4,18 +4,26 @@ import type { Graph, GraphLayout, GraphTab } from "@schemas/graphTab.schema";
 // The right pane's graph setup: tabs of graphs, each tab with its own layout. UI
 // config, not selection, so it lives here rather than in the URL (only the active
 // tab is also in ?view=). One store for the whole app, so every run shows the same
-// setup. Loaded from and saved to the backend by useGraphTabsSync.ts, so the whole
-// team shares it.
+// setup. The tabs belong to a named profile, or to none (an anonymous, unsaved
+// setup). graphTabsSync.ts loads them and saves a profile's changes to the backend.
+
+// The profile whose tabs are open.
+export type OpenProfile = { id: number; name: string };
 
 type GraphViewsState = {
   tabs: GraphTab[];
   activeTabId: string;
-  // Whether the saved tabs have been loaded. Changes are only saved after that.
+  // null: an anonymous setup, never saved.
+  profile: OpenProfile | null;
+  // Whether a setup has been loaded. Changes are only saved after that.
   loaded: boolean;
 
-  // Replaces the tabs with the saved ones and makes the first active. With none
-  // saved, keeps the default tab.
-  load: (tabs: GraphTab[]) => void;
+  // Replaces the tabs and makes the first active. With no tabs, starts from a
+  // fresh default tab.
+  load: (tabs: GraphTab[], profile: OpenProfile | null) => void;
+  // Keeps the tabs but stops saving them: they become an anonymous setup.
+  detachProfile: () => void;
+  setProfileName: (name: string) => void;
 
   addTab: () => void;
   duplicateTab: (tabId: string) => void;
@@ -59,10 +67,17 @@ const initialTab = newTab(DEFAULT_TAB_NAME);
 export const useGraphViews = create<GraphViewsState>()((set) => ({
   tabs: [initialTab],
   activeTabId: initialTab.id,
+  profile: null,
   loaded: false,
 
-  load: (tabs) =>
-    set(tabs.length > 0 ? { tabs, activeTabId: tabs[0].id, loaded: true } : { loaded: true }),
+  load: (tabs, profile) =>
+    set(() => {
+      const loadedTabs = tabs.length > 0 ? tabs : [newTab(DEFAULT_TAB_NAME)];
+      return { tabs: loadedTabs, activeTabId: loadedTabs[0].id, profile, loaded: true };
+    }),
+  detachProfile: () => set({ profile: null }),
+  setProfileName: (name) =>
+    set(({ profile }) => (profile ? { profile: { ...profile, name } } : {})),
 
   addTab: () =>
     set(({ tabs }) => {

@@ -12,12 +12,14 @@ from sqlalchemy.sql.dml import ReturningDelete, ReturningInsert, ReturningUpdate
 from orion_core.models.orion import (
     CleanedData,
     EstimatedCarState,
-    GraphTab,
+    GraphTabProfile,
+    GraphTabShare,
     IdealLapPoint,
     Lap,
     LapProgress,
     PipelineRun,
     PipelineStatus,
+    ReferenceLap,
     Run,
     SensorSources,
 )
@@ -187,6 +189,39 @@ def select_laps(run_id: str) -> Select[Lap]:
     return select(Lap).where(Lap.run_id == run_id).order_by(Lap.lap_id)
 
 
+def select_reference_lap(run_id: str) -> Select[ReferenceLap]:
+    """The run's `reference_lap` row. Returns no row if it has none yet."""
+    return select(ReferenceLap).where(ReferenceLap.run_id == run_id)
+
+
+def upsert_requested_lap_id(
+    run_id: str, requested_lap_id: int | None
+) -> ReturningInsert[ReferenceLap]:
+    """Save the lap picked by a user to build the run's ideal lap from (None for
+    automatic), creating its `reference_lap` row if needed, and return the row.
+    Never changes the pipeline's `used_lap_id`."""
+    stmt = insert(ReferenceLap).values(run_id=run_id, requested_lap_id=requested_lap_id)
+    return (
+        stmt.on_conflict_do_update(
+            index_elements=[ReferenceLap.run_id],
+            set_={"requested_lap_id": stmt.excluded.requested_lap_id},
+        )
+        .returning(ReferenceLap)
+        # Refresh a row the session already loaded, rather than return it stale.
+        .execution_options(populate_existing=True)
+    )
+
+
+def upsert_used_lap_id(run_id: str, used_lap_id: int | None) -> Insert:
+    """Record the lap the run's ideal lap was built from, creating its
+    `reference_lap` row if needed. Never changes the user's `requested_lap_id`."""
+    stmt = insert(ReferenceLap).values(run_id=run_id, used_lap_id=used_lap_id)
+    return stmt.on_conflict_do_update(
+        index_elements=[ReferenceLap.run_id],
+        set_={"used_lap_id": stmt.excluded.used_lap_id},
+    )
+
+
 def select_run_has_pipeline_runs(run_id: str) -> Select[bool]:
     """Whether any pipeline job references the run (its FK blocks a delete)."""
     return select(exists().where(PipelineRun.run_id == run_id))
@@ -219,14 +254,79 @@ def delete_run(run_id: str) -> ReturningDelete[str]:
     return delete(Run).where(Run.run_id == run_id).returning(Run.run_id)
 
 
-def select_graph_tabs() -> Select[list[dict[str, Any]]]:
-    """The saved graph tab list. Returns no row if nothing has been saved yet."""
-    return select(GraphTab.tabs).where(GraphTab.id == 1)
+def select_graph_tab_profiles() -> Select[*tuple[Any, ...]]:
+    """Every profile's id, name and last change, without its tabs, ordered by name."""
+    return select(
+        GraphTabProfile.id, GraphTabProfile.name, GraphTabProfile.updated_at
+    ).order_by(func.lower(GraphTabProfile.name))
 
 
-def upsert_graph_tabs(tabs: list[dict[str, Any]]) -> Insert:
-    """Replace the saved graph tab list with `tabs`, creating the row if needed."""
-    stmt = insert(GraphTab).values(id=1, tabs=tabs)
-    return stmt.on_conflict_do_update(
-        index_elements=[GraphTab.id], set_={"tabs": stmt.excluded.tabs}
+def select_graph_tab_profile(profile_id: int) -> Select[GraphTabProfile]:
+    """One profile with its tabs. Returns no row if it doesn't exist."""
+    return select(GraphTabProfile).where(GraphTabProfile.id == profile_id)
+
+
+def select_graph_tab_profile_named(
+    name: str, exclude_id: int | None = None
+) -> Select[int]:
+    """Id of a profile other than `exclude_id` already called `name` (ignoring case)."""
+    stmt = select(GraphTabProfile.id).where(
+        func.lower(GraphTabProfile.name) == name.lower()
     )
+    if exclude_id is not None:
+        stmt = stmt.where(GraphTabProfile.id != exclude_id)
+    return stmt
+
+
+def insert_graph_tab_profile(
+    name: str, tabs: list[dict[str, Any]]
+) -> ReturningInsert[GraphTabProfile]:
+    """Create a profile, returning it. A clashing name raises IntegrityError."""
+    return (
+        insert(GraphTabProfile).values(name=name, tabs=tabs).returning(GraphTabProfile)
+    )
+
+
+def update_graph_tab_profile_name(
+    profile_id: int, name: str
+) -> ReturningUpdate[GraphTabProfile]:
+    """Rename a profile, returning it. No row if it doesn't exist."""
+    return (
+        update(GraphTabProfile)
+        .where(GraphTabProfile.id == profile_id)
+        .values(name=name)
+        .returning(GraphTabProfile)
+    )
+
+
+def update_graph_tab_profile_tabs(
+    profile_id: int, tabs: list[dict[str, Any]]
+) -> ReturningUpdate[GraphTabProfile]:
+    """Replace a profile's tabs, returning it. No row if it doesn't exist."""
+    return (
+        update(GraphTabProfile)
+        .where(GraphTabProfile.id == profile_id)
+        .values(tabs=tabs)
+        .returning(GraphTabProfile)
+    )
+
+
+def delete_graph_tab_profile(profile_id: int) -> ReturningDelete[int]:
+    """Delete a profile, returning its id. Returns no row if it doesn't exist."""
+    return (
+        delete(GraphTabProfile)
+        .where(GraphTabProfile.id == profile_id)
+        .returning(GraphTabProfile.id)
+    )
+
+
+def insert_graph_tab_share(
+    share_id: str, tabs: list[dict[str, Any]]
+) -> ReturningInsert[GraphTabShare]:
+    """Store a frozen copy of a graph setup, returning it."""
+    return insert(GraphTabShare).values(id=share_id, tabs=tabs).returning(GraphTabShare)
+
+
+def select_graph_tab_share(share_id: str) -> Select[GraphTabShare]:
+    """One shared setup. Returns no row if it doesn't exist."""
+    return select(GraphTabShare).where(GraphTabShare.id == share_id)

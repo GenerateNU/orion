@@ -9,12 +9,15 @@ from orion_backend.core.database import OrionDb, get_optional_penelope_db
 from orion_backend.core.openapi import error_responses
 from orion_backend.schemas.ideal_lap_schema import IdealLapResponse
 from orion_backend.schemas.run_schema import (
+    ReferenceLapRequest,
+    ReferenceLapResponse,
     RunLapsResponse,
     RunLapSummaryResponse,
     RunRenameRequest,
     RunResponse,
 )
 from orion_backend.services.ideal_lap_service import IdealLapService
+from orion_backend.services.reference_lap_service import ReferenceLapService
 from orion_backend.services.run_service import RunService
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -124,6 +127,27 @@ async def get_ideal_lap(
     OrionDB `ideal_lap`, written by the lap progress step. 404 if the run has none:
     unknown, not processed by the lap progress step, or fewer than 3 laps."""
     return await service.get_ideal_lap(run_id)
+
+
+def get_reference_lap_service(db: OrionDb) -> ReferenceLapService:
+    return ReferenceLapService(db)
+
+
+@router.put(
+    "/{run_id}/reference-lap",
+    response_model=ReferenceLapResponse,
+    summary="Pick the lap a run's ideal lap is built from",
+    responses=error_responses(404, 422),
+)
+async def set_reference_lap(
+    run_id: Annotated[str, Path(description="Penelope run id.")],
+    body: ReferenceLapRequest,
+    service: ReferenceLapService = Depends(get_reference_lap_service),
+) -> ReferenceLapResponse:
+    """Save which lap to build the ideal lap from (`null` for automatic). 404 if
+    the run is unknown, 422 if it has no such lap. To apply it, then queue
+    `lap_progress_step` with `POST /pipeline/runs`."""
+    return await service.set_requested_lap(run_id, body)
 
 
 @router.delete(
