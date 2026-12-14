@@ -18,7 +18,13 @@ export type DashboardSearch = {
   lap?: number;
   // Active graph tab id (state/graphViews.ts); wins over the saved active tab.
   view?: string;
+  // A shared graph setup (a share link's frozen copy of the tabs), opened unsaved
+  // instead of this browser's profile (state/useGraphTabsSync.ts).
+  setup?: string;
 };
+
+// The backend's share ids: secrets.token_urlsafe's alphabet.
+const SHARE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // Values arrive as strings from the URL, or as arrays from navigate().
 const toNumbers = (value: unknown): number[] => {
@@ -69,5 +75,7 @@ export function validateDashboardSearch(search: Record<string, unknown>): Dashbo
     laps: parseLaps(search.laps),
     lap: parseLap(search.lap),
     view: typeof search.view === "string" && search.view ? search.view : undefined,
+    setup:
+      typeof search.setup === "string" && SHARE_ID.test(search.setup) ? search.setup : undefined,
   };
 }

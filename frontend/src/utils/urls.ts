@@ -8,7 +8,11 @@ export const apiUrls = {
   sensors: () => "/sensors",
   pipelineRuns: () => "/pipeline/runs",
   pipelineRun: (jobId: number) => `/pipeline/runs/${jobId}`,
-  graphTabs: () => "/graph-tabs",
+  graphTabProfiles: () => "/graph-tab-profiles",
+  graphTabProfile: (id: number) => `/graph-tab-profiles/${id}`,
+  graphTabProfileTabs: (id: number) => `/graph-tab-profiles/${id}/tabs`,
+  graphTabShares: () => "/graph-tab-shares",
+  graphTabShare: (id: string) => `/graph-tab-shares/${encodeURIComponent(id)}`,
 
   // A run's data: raw readings from Penelope, then pipeline stage outputs
   sensorData: (runId: string) => `${run(runId)}/sensors/data`,

@@ -12,7 +12,8 @@ TAGS_METADATA = [
     {"name": "pipeline", "description": "Trigger and inspect pipeline jobs."},
     {"name": "sensors", "description": "Raw sensor data, read straight from Penelope."},
     {"name": "penelope", "description": "Runs recorded in Penelope (read-only)."},
-    {"name": "graph-tabs", "description": "Dashboard graph tabs, shared by everyone."},
+    {"name": "graph-tab-profiles", "description": "Named dashboard graph setups."},
+    {"name": "graph-tab-shares", "description": "Frozen graph setups for share links."},
 ]
 
 

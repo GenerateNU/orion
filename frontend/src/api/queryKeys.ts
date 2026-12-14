@@ -17,9 +17,10 @@ export const sensorKeys = {
   all: ["sensors"] as const,
 };
 
-// The dashboard's graph tabs: one list shared by the whole team.
-export const graphTabKeys = {
-  all: ["graph-tabs"] as const,
+// Named graph tab setups. Only the list is cached: an open profile's tabs live in
+// the dashboard's store (features/dashboard/state/graphViews.ts).
+export const graphTabProfileKeys = {
+  all: ["graph-tab-profiles"] as const,
 };
 
 export const pipelineRunKeys = {

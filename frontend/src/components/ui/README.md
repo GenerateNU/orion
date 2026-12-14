@@ -28,7 +28,7 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `Tabs`, `TabList`, `Tab`, `TabPanel`  | Tab          | Radix Tabs: `Tabs` takes `value`/`defaultValue`/`onValueChange`; `Tab` and `TabPanel` take a matching `value`.                       |
 | `Avatar`                              | Avatar       | `initials`, `name` (accessible name and hover title). No other props.                                                                |
 | `Tooltip`                             | Tooltip      | `content`, `side`; child: one focusable element. Needs `TooltipProvider` (in `main.tsx`).                                            |
-| `Menu`, `MenuItem`, `MenuSeparator`   | Menu         | `Menu`: `trigger` (a button), `align`. `MenuItem`: `icon`, `danger`, `onSelect`, `disabled`.                                         |
+| `Menu`, `MenuItem`, `MenuSeparator`   | Menu         | `Menu`: `trigger` (a button), `align`, `open` + `onOpenChange` (optional). `MenuItem`: `icon`, `danger`, `onSelect`, `disabled`.     |
 | `Modal`, `ModalClose`                 | Modal        | `title`, `children` (body), `footer`, and `open` + `onOpenChange` or `trigger`. Wrap a footer button in `ModalClose`.                |
 | `Toaster`, `showToast(type, message)` | Toast        | `Toaster` is rendered once in `main.tsx`; call `showToast("success" \| "error" \| "info", message)` from anywhere (`toastStore.ts`). |
 | `Notice`                              | Alert Banner | `tone`: `error` \| `warning` \| `info`; `title`; children: the description.                                                          |

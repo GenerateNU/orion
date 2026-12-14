@@ -1,0 +1,32 @@
+/* Long profile names are cut short rather than pushing the top bar around. */
+.trigger {
+  max-width: 220px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Holds the check mark's space on unchecked items, so the names line up. */
+.noMark {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* The name form, in place of the menu's list. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

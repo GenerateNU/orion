@@ -19,6 +19,7 @@ import { useRunHasPositions } from "@features/dashboard/data/useDashboardData";
 import styles from "./DashboardView.module.css";
 import GpsToggle from "@features/dashboard/panels/GpsToggle";
 import LapStrip from "@features/dashboard/panels/LapStrip";
+import ProfileMenu from "@features/dashboard/panels/ProfileMenu";
 import ShareButton from "@features/dashboard/panels/ShareButton";
 import { TrackMap } from "@features/dashboard/panels/TrackMap";
 import SensorChartsPanel from "@components/charts/SensorChartPanel";
@@ -76,6 +77,7 @@ function RunDashboard() {
             {run?.name && date && (
               <span className={styles.runDate}>{formatRunDateTime(nameFields)}</span>
             )}
+            <ProfileMenu />
             <ShareButton />
           </>
         }
