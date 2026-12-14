@@ -36,8 +36,8 @@ class RunResponse(BaseModel):
     )
     created_at: datetime = Field(
         description=(
-            "When OrionDB first saw this run (`POST /runs`, or its first pipeline job "
-            "was queued), not when it was driven."
+            "When OrionDB first saw this run (its first pipeline job was queued), "
+            "not when it was driven."
         ),
         examples=["2026-10-02T09:00:00Z"],
     )

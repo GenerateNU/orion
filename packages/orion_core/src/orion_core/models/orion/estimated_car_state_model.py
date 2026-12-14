@@ -7,7 +7,8 @@ from orion_core.models.orion.base import Base
 
 
 class EstimatedCarState(Base):
-    """Gets all fo the estimated car positions for one Penelope run (`runId`): the pipeline's unit of work."""
+    """One estimated car position of one run, every 10 ms while the filter runs.
+    Written by the state step."""
 
     __tablename__ = "estimated_car_state"
 

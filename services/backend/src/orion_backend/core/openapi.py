@@ -10,7 +10,14 @@ TAGS_METADATA = [
     {"name": "health", "description": "Is the API up?"},
     {"name": "runs", "description": "Runs stored in OrionDB."},
     {"name": "pipeline", "description": "Trigger and inspect pipeline jobs."},
-    {"name": "sensors", "description": "Raw sensor data, read straight from Penelope."},
+    {
+        "name": "sensors",
+        "description": (
+            "Sensor data from Penelope; lagged GPS sensors of cleaned runs from "
+            "OrionDB `cleaned_data`."
+        ),
+    },
+    {"name": "state", "description": "Estimated car positions, from OrionDB."},
     {"name": "penelope", "description": "Runs recorded in Penelope (read-only)."},
     {"name": "graph-tab-profiles", "description": "Named dashboard graph setups."},
     {"name": "graph-tab-shares", "description": "Frozen graph setups for share links."},

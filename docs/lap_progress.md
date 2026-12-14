@@ -17,7 +17,7 @@ lap_progress_step   1. pick the laps the ideal lap can come from (or the user's 
    │                3. measure every point along the ideal lap
    ▼
 lap_progress        run_id, time, lap_id, lap_percent (0-100, never NULL),
-                    for every position of every run
+                    for every position of every run with laps
    │
 backend             GET /runs/{id}/laps/sensors/data?lap_ids=3&lap_ids=5
                     gives every sensor reading its lap_percent
@@ -91,6 +91,9 @@ that it wasn't used.
 
 The step's own table, `lap_progress`: one row per `estimated_car_state` row (same
 `run_id` and `time`), with the `lap_id` the point falls in and its `lap_percent`.
+A run with no `laps` rows gets no rows. A point belongs to the lap whose
+`[start_time, end_time)` contains it, and the last lap also includes its end, so
+the run's final point isn't left out (`assign_lap_ids`).
 The ideal lap itself goes in `ideal_lap`: one row per point (`run_id`, `point`
 numbered round the loop from the start/finish line, `latitude`, `longitude`,
 `lap_percent`), one every meter. The step writes both tables: `prepare` deletes the

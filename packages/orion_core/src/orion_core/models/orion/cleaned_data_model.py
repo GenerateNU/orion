@@ -7,7 +7,8 @@ from orion_core.models.orion.base import Base
 
 
 class CleanedData(Base):
-    """Cleaned data for one Penelope run (`runId`): the pipeline's unit of work."""
+    """One cleaned reading of one run, written by the clean step: a Penelope reading
+    renamed to its clean `sensor`, with lagged GPS times corrected."""
 
     __tablename__ = "cleaned_data"
 

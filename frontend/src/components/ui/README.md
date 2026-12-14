@@ -10,10 +10,13 @@ Shared components built from the Figma
   Inside a component an icon is sized by that component; standalone, pass `size={20}`.
 - **Overlays** (Menu, Modal, Select, Tooltip, Toast) are [Radix UI](https://www.radix-ui.com/primitives),
   so focus, keyboard and screen reader handling come built in.
-- **Preview:** run `npm run dev` and open `/components` (dev builds only) to see every variant.
+- **Preview:** run `npm run dev` and open `/components` (dev builds only) to see most components
+  and their variants. The gallery doesn't show Loading/ErrorState, or the
+  calendar and day-panel components yet.
 
-Every component also accepts the props of the element it renders (`onClick`, `disabled`,
-`aria-*`…) unless noted.
+`Button`, `ButtonLink`, `IconButton`, `Input`, `Search`, `Checkbox`, `Toggle`, the `Tabs` parts and
+`MenuItem` also accept the props of the element they render (`onClick`, `disabled`, `aria-*`…). The
+rest take only the props listed.
 
 | Component                             | Figma        | Props                                                                                                                                |
 | ------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -35,9 +38,12 @@ Every component also accepts the props of the element it renders (`onClick`, `di
 | `EmptyState`                          | Empty State  | `message`, `title`, `icon`, `action`. With a `title` it's the Figma card (empty page); without, one line (inside a panel).           |
 | `LoadingState`                        | –            | `message` (default "Loading…").                                                                                                      |
 | `ErrorState`                          | –            | `error` (any thrown value; shown via `describeError`).                                                                               |
-| `Pagination`                          | –            | `page`, `pageCount`, `onPageChange`, `label`.                                                                                        |
-| `ProgressBar`                         | –            | `label` (accessible name), `value` (0–1; leave out for indeterminate).                                                               |
 | `StatTile`                            | Stat Tile    | `label`, `value`, `delta` (`{ text, better }`: green or red) or `note` (gold, e.g. "Session best"); `size="sm"` for narrow panels.   |
+
+Extra Notes: `Select` takes a `className`; `Menu`'s `align` is `start` | `center` | `end`
+(default `end`) and it takes `onCloseAutoFocus`; `Modal` takes `size` (`default` | `expanded`:
+nearly full-viewport), `actions` (header controls left of ×) and `animateFrom` (ref of the card it
+grows from and shrinks back to).
 
 A `Select` option's `label` is usually text, but can be markup, e.g. columns (`ReferenceLapPicker`).
 
@@ -53,12 +59,21 @@ Figma "Runs, Laps & Signals" and "Data Viz" pieces:
   `label`, `onRemove` (shows ×).
 - `components/charts/SignalRow` (Signal Row): `name`, `unit`, plus Checkbox props.
 - `components/charts/ChartTooltip` (Chart Tooltip): `title`, `rows: {series, label, value}[]`.
-- `components/charts/PlotCard` (Plot Card): `title`, `unit`, `readout` (a string for Mode=Single, or
-  `{series, label, value}[]` for Mode=Compare), `actions`; child: the chart.
-- `components/charts/TimeSeriesChart` (Plot Line): `series` (each with `time`, `values` and a
-  `series` color slot), `height`, `xAxis="track"` for the lap's 0–100% axis, `onHoverTime` (the x
-  under the cursor). Charts with the same `xAxis` share one cursor. The dashboard still plots time
-  until it has per-sample track %. Memoize `series`: a new array rebuilds the chart.
+- `components/charts/PlotCard` (Plot Card): `title` (text or a control, e.g. a button that changes
+  the signal), `unit`, `readout` (a string for Mode=Single, or `{series, label, value}[]` for
+  Mode=Compare), `actions`, `ref` (the card, e.g. for a Modal's `animateFrom`); child: the chart.
+- `components/charts/TimeSeriesChart` (Plot Line, named export): `series` (each with `id`, `label`,
+  `unit`, `time`, `values` and an optional `series` color slot), `height` (px or `"fill"`, default 600),
+  `xAxis` (`time` by default, or `track` for the lap's 0–100% axis), `onHoverTime` (the x under the
+  cursor), plus window/zoom props (`visibleWindow`, `wheelZoom`, `zoomLimit`, `onPreviewWindow`,
+  `onZoomWindow`, `onCommitWindow`, `onResetWindow`) and `subscribeMarker` (the track map's car
+  line). Charts with the same `xAxis` share one cursor. Memoize `series`: a new array rebuilds the
+  chart.
+- The dashboard's charts are built on it: `SensorChart` plots one sensor over run time, and in lap
+  mode (the run has lap percents, `useLapMode`) `LapSensorChart` overlays each picked lap against
+  lap % (`xAxis="track"`). Both go through `TimeSeriesChartFunctionality`, which wires the chart to
+  the dashboard store (window, zoom, hover, car marker). `SensorChartPanel` is the dashboard's
+  right pane: the shared graph tabs of PlotCards, with `SensorPicker` to choose each one's signal.
 
 The Runs calendar page (`views/RunsView`, Figma "Runs · Calendar") is built from these. Dates are
 local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
@@ -83,9 +98,11 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   the full run id in an ⓘ tooltip, its date-time (named runs only), duration, StatusBadge. The
   whole row is a button.
 - `components/runs/SelectedRunDetails` (Selected run): `row`, `isPending`, `onQueue` (queues the
-  whole pipeline, or with a `step`, that step and every later one). Run name with Re-run (loaded
-  runs), Laps / Best lap StatTiles (`useRunLapSummary`), then Open dashboard, or RunActions'
-  Queue/Retry pipeline for runs that aren't loaded. A loaded run with 2+ laps also gets a
+  whole pipeline, or with a `step`, that step and every later one). Run name (a `RunTitle`,
+  renamable once the run is in OrionDB) with Re-run (loaded runs) or Retry (failed runs), Laps /
+  Best lap StatTiles (`useRunLapSummary`), the failure reason if any, then Open dashboard; for runs
+  without data, `RunActions` instead (Queue pipeline, or Open dashboard for a failed run that got
+  past cleaning). A loaded run with 2+ laps also gets a
   ReferenceLapPicker on the right of Open dashboard, and a warning note (with Apply when it would
   help) when the picked reference lap isn't the one used. While the pipeline is queued or
   running, a PipelineLoader below; a re-run keeps its stats and Open dashboard.
@@ -104,20 +121,31 @@ local `"YYYY-MM-DD"` day keys and `"YYYY-MM"` month keys (`utils/calendar.ts`).
   it up after the job ends so done/failed can play out. A toast says when the job finishes or
   fails (`usePipelineRuns`).
 - `components/runs/RunSearch` (Search in the Runs day panel): `rows`, `onSelect`, `className`. Top 20
-  matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K focuses it.
+  matches by run name and/or date (`utils/runSearch.ts`) in a scrolling listbox; ⌘K / Ctrl+K
+  focuses it.
+- `components/runs/RunTitle` (–): `run`, `canRename`, `as` (`h3` | `span`), `id`, `className`. A
+  run's name with a Rename button on hover/focus that swaps in `RunNameEditor` (`runId`, `name`,
+  `defaultName`, `onDone`): Enter or blur saves, Escape cancels, blank clears the name, and a name
+  another run has shows a toast.
 
-Not built as components: Session Timeline and the Track Map pieces (chart/map work).
-Page chrome lives in `components/layout`:
+Not in `components/`: the Track Map and lap strip are dashboard feature code in
+`features/dashboard/panels` (`TrackMap`, `TrackVisualization`, `LapStrip`). Session Timeline isn't
+built. Page chrome lives in `components/layout`:
 
 - `TopBar` (Figma "Top Bar"): children are a `TopBarNav` of `TopBarLink`s (Context=Library), a
-  `Breadcrumb` (Context=Run), or nothing for just the logo; `actions` go on the right (Search,
-  Avatar, a Share Button…); `lap` (the logo's car drives a lap of the bar every 14s; Runs
-  calendar only); `className`. The logo is the wordmark plus a `RaceCar` parked on its baseline.
+  `Breadcrumb` (`BreadcrumbLink`s and a `BreadcrumbCurrent`; Context=Run), or nothing for just the
+  logo; `actions` go on the right (Search, Avatar, a Share Button…); `lap` (about once a minute the
+  logo's car drives a lap of the bar; Runs calendar only); `logoSearch` (the Runs calendar
+  selection the logo links to; today by default); `className`. The logo is the wordmark plus a
+  `RaceCar` parked on its baseline.
+- `PageHeader` (–): `title`, `description`, `badge`, `actions`, `variant` (`page` | `entity`). A
+  view's `<h1>`.
 - `RaceCar` (–): the animated logo car (spinning wheels, body bob, wind lines); `quiet` drops the
   wind and speed lines; size it with `className`.
-- `ResizeHandle` (–): `label`, `value`, `min`, `max`, `onResizeStart`, `onResize` (px dragged since
-  the start), `onReset` (double-click). A vertical splitter between two panes: drag it, or focus it
-  and use ←/→. The parent owns and clamps the size, e.g. the Runs day panel's width.
+- `ResizeHandle` (–): `label`, `value` (optional, while unknown), `min`, `max`, `onResizeStart`,
+  `onResize` (px dragged since the start), `onReset` (optional, double-click), `className`. A
+  vertical splitter between two panes: drag it, or focus it and use ←/→ (16px a press). The parent
+  owns and clamps the size, e.g. the Runs day panel's width.
 
 ## Which button?
 

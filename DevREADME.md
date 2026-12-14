@@ -27,7 +27,7 @@ docker compose up --build
 
 The container seeds the sensor catalog on every start (an idempotent upsert), so there's
 no separate seed step. To prune rows no longer in the catalog, run
-`docker compose exec orion python -m orion_core.db.scripts.seed_sensors --prune`.
+`docker compose exec backend python -m orion_core.db.scripts.seed_sensors --prune`.
 
 | Service    | URL                                     | What it is                                         |
 | ---------- | --------------------------------------- | -------------------------------------------------- |
@@ -89,14 +89,16 @@ proxies `/api/*` to the backend instead.
 
 | OrionDB table         | Contents                                                              |
 | --------------------- | --------------------------------------------------------------------- |
-| `runs`                | One row per Penelope run (`run_id`), the unit of pipeline work        |
-| `pipeline_runs`       | Pipeline jobs: the job queue *and* their history (status, error, timestamps) |
+| `runs`                | One row per Penelope run (`run_id`), the unit of pipeline work. `start_time`/`end_time` are set by the clean step, `name` by users (unique ignoring case) |
+| `pipeline_runs`       | Pipeline jobs: the job queue *and* their history (`step`, status, error, `queued_at`) |
 | `sensors`             | Our clean sensor names and units                                      |
 | `sensor_sources`      | Maps each Penelope `raw_tag` (`dataTypeName`) to a sensor             |
 | `cleaned_data`        | Output of the clean step: `run_id, time, sensor, values`              |
 | `estimated_car_state` | Output of state estimation: `run_id, time, latitude, longitude`      |
 | `laps`                | Output of the lap step: `run_id, lap_id, start_time, end_time`        |
 | `lap_progress`        | Output of the lap progress step: `run_id, time, lap_id, lap_percent`  |
+| `ideal_lap`           | Also written by the lap progress step: the ideal lap, one point per meter (`run_id, point, latitude, longitude, lap_percent`) |
+| `reference_lap`       | One row per run: the lap the user picked for the ideal lap (`requested_lap_id`, written by the backend) and the lap the step used (`used_lap_id`) |
 | `graph_tab_profiles`  | Named dashboard graph setups: `id, name, tabs` (JSONB); names unique ignoring case |
 | `graph_tab_shares`    | Frozen copies of a setup for share links (`?setup=<id>`): `id, tabs`; never edited |
 
@@ -134,19 +136,24 @@ schemas/       Pydantic request/response models                      *_schema.py
 core/          engines + session dependencies, exception → ErrorResponse mapping, OpenAPI conventions
 ```
 
-`get_orion_db` commits once per request, so repositories never commit. Penelope
+`get_orion_db` commits once per request, so repositories never commit. Routes take
+the session as `OrionDb`, which commits before the response is sent. Penelope
 sessions never commit. If `PENELOPE_DATABASE_URL` is unset, routes that need
 Penelope return 503, and the run list just omits Penelope's run times.
 
 | Route                               | Source        |
 | ----------------------------------- | ------------- |
 | `GET /health`                       | none          |
-| `GET /runs`, `GET/DELETE /runs/{run_id}` | OrionDB  |
+| `GET /runs[?processed=true]`, `GET/DELETE /runs/{run_id}` | OrionDB `runs` (+ Penelope `run.time`, best effort) |
+| `PATCH /runs/{run_id}`              | OrionDB `runs`: rename (409 if the name is taken) |
+| `GET /runs/{run_id}/laps`, `GET /runs/{run_id}/laps/summary` | OrionDB `laps` (+ `reference_lap` in the summary) |
+| `GET /runs/{run_id}/ideal-lap`      | OrionDB `ideal_lap` |
+| `PUT /runs/{run_id}/reference-lap`  | OrionDB `reference_lap.requested_lap_id` (see [docs/lap_progress.md](docs/lap_progress.md)) |
 | `GET /penelope/runs`                | Penelope, each run flagged `processed` |
 | `GET /sensors`                      | Penelope      |
-| `GET /runs/{run_id}/sensors/data`   | Penelope      |
-| `GET /runs/{run_id}/laps/sensors/data` | Penelope, windowed by lap percent, each reading tagged with its `lap_percent` from OrionDB `lap_progress` |
-| `GET /runs/{run_id}/state`          | OrionDB `estimated_car_state` |
+| `GET /runs/{run_id}/sensors/data`   | Penelope; lagged GPS sensors come from OrionDB `cleaned_data` once the run is cleaned |
+| `GET /runs/{run_id}/laps/sensors/data` | Same, windowed by lap percent, each reading tagged with its `lap_percent` from OrionDB `lap_progress` |
+| `GET /runs/{run_id}/state`          | OrionDB `estimated_car_state` (+ `lap_progress`) |
 | `/graph-tab-profiles` (`GET`, `POST`, `GET/PATCH/DELETE /{id}`, `PUT /{id}/tabs`) | OrionDB `graph_tab_profiles`; `PUT …/tabs` replaces the whole list |
 | `POST /graph-tab-shares`, `GET /graph-tab-shares/{id}` | OrionDB `graph_tab_shares` |
 | `POST/GET /pipeline/runs`, `GET /pipeline/runs/{id}` | forwarded to the pipeline API |
@@ -175,35 +182,42 @@ steps/     PipelineStep base class, step registry (DAG), and one folder per step
 How a job flows:
 
 1. The frontend calls `POST /api/v1/pipeline/runs`, the backend forwards it to the pipeline API, and
-   the pipeline API inserts a `queued` row into `pipeline_runs`. If the run
-   already has a queued or running job, it returns 409 instead.
+   the pipeline API inserts a `queued` row into `pipeline_runs` (and a `runs` row if
+   it's new). If the run already has a queued or running job, it returns 409
+   instead; an unknown `step` is a 400.
 2. The worker claims the job with `SELECT … FOR UPDATE SKIP LOCKED` and marks it `running`.
-3. `PipelineRunner` runs the steps in topological order: all of them, or, if the job
-   has a `step`, that step and every step after it (`run_from`).
+3. `PipelineRunner.run` runs the steps in topological order: all of them, or, if the
+   job has a `step`, that step and every step after it.
 4. The job is marked `succeeded`, or `failed` with the error message. The frontend polls its status.
 
 **Steps** subclass `PipelineStep` and are registered with `@register_step`. Each
 step runs `prepare` (by default it deletes the run's old output, so re-runs are
-idempotent), then `extract` → `transform` → `write` one page at a time
-(`PIPELINE_PAGE_SIZE` rows), so a run never has to fit in memory. Steps never
-hand DataFrames to each other. Each step writes its output table, and the next
-step reads that table back, so any step can be re-run on its own.
+idempotent), then `extract` → `transform` → `write` one page at a time. The clean
+step pages its input (`PIPELINE_PAGE_SIZE` rows), so a run never has to fit in
+memory; the state, lap and lap progress steps need the whole path at once, so they
+read the run as a single page (a few columns). Steps never hand DataFrames to each
+other. Each step writes its output table, and the next step reads that table back,
+so any step can be re-run on its own.
 
 Re-running a step always re-runs the steps after it too, since they read its
-output. The dashboard's **Run pipeline** button re-runs everything; to start
-from a later step, `POST /runs` with `{"run_id": …, "step": "state_step"}` or use
-`orion-pipeline run <run_id> --from state_step`.
+output. The dashboard's **Queue/Retry pipeline** and **Re-run** buttons run
+everything; saving a reference lap queues `lap_progress_step` alone. To start from
+a later step yourself, `POST /pipeline/runs` with `{"run_id": …, "step": "state_step"}`
+or use `orion-pipeline run <run_id> --from state_step`.
 
 | Step         | Reads                  | Writes                | Status          |
 | ------------ | ---------------------- | --------------------- | --------------- |
-| `clean_step` | Penelope `data`        | `cleaned_data`        | Done: maps `raw_tag` → sensor via `sensor_sources`, applies GPS time offset |
-| `state_step` | `cleaned_data`         | `estimated_car_state` | Done: UKF + smoother position estimates |
+| `clean_step` | Penelope `data`        | `cleaned_data`, `runs.start_time`/`end_time` | Done: maps `raw_tag` → sensor via `sensor_sources`, corrects GPS time by the lag it measures per run |
+| `state_step` | `cleaned_data`         | `estimated_car_state` | Done: UKF + smoother position estimates (`steps/state_estimation/`) |
 | `lap_step`   | `estimated_car_state`  | `laps`                | Done: see [docs/lap_detection.md](docs/lap_detection.md) |
-| `lap_progress_step` | `estimated_car_state`, `laps` | `lap_progress` | Done: see [docs/lap_progress.md](docs/lap_progress.md) |
+| `lap_progress_step` | `estimated_car_state`, `laps`, `reference_lap` | `lap_progress`, `ideal_lap`, `reference_lap.used_lap_id` | Done: see [docs/lap_progress.md](docs/lap_progress.md) |
 
-To add a step, create `steps/<name>_step/<name>_step.py`, set `name`, `depends_on`,
-`reads_from`, `output_table` and `pagination_key`, decorate the class with
-`@register_step`, and import it in `steps/__init__.py`.
+To add a step, create a folder under `steps/` with the step's module (e.g.
+`steps/<name>_step/<name>_step.py`), set `name`, `depends_on`, `reads_from` and
+`output_table` (and `pagination_key` if it pages its input with `iter_pages`),
+decorate the class with `@register_step`, and import it in `steps/__init__.py`.
+Step tunables live in a config dataclass next to the step (`LapConfig`,
+`UKFConfig`, `LagTrackerConfig`), not in `Settings`.
 
 ### `frontend/`
 
@@ -216,10 +230,11 @@ the backend's Pydantic schemas).
 src/api/         axios client (baseURL /api/v1), query keys, query options
 src/schemas/     zod schemas for every backend response
 src/hooks/       one data hook per resource (useRuns, usePipelineRuns, …)
-src/views/       route-level pages (RunsView)
+src/views/       route-level pages (RunsView, ComponentsView)
 src/features/    larger features with their own state (dashboard/)
-src/components/  layout/, ui/, runs/, plus shared Loading/Empty/Error states
-src/utils/       apiUrls (every backend path), formatting, time helpers
+src/components/  ui/ (shared components, incl. Loading/Empty/Error states), layout/,
+                 runs/, calendar/, charts/ (see components/ui/README.md)
+src/utils/       apiUrls (urls.ts: every backend path), formatting, calendar and search helpers
 ```
 
 The browser only ever calls relative `/api/...` URLs. Vite's dev server proxies
@@ -272,13 +287,16 @@ make migrate      # apply
 | ruff lint + format, pydoclint (Google-style docstrings) | `make lint`, `make format-check` | `BackendCI.yml` → `lint-services` |
 | mypy (strict) | `make typecheck` | `BackendCI.yml` → `typecheck-services` |
 | pytest (`services/*/tests`) | `make test` | not yet run in CI |
-| ESLint, `tsc` + Vite build | `npm run lint`, `npm run build` | `FrontendCI.yml` → `lint-and-build` |
+| Alembic: one head, `upgrade head`, `alembic check` (models match migrations), `downgrade base`, upgrade again | — | `BackendCI.yml` → `alembic-migrations` |
+| Prettier, ESLint, `tsc` + Vite build | `npm run format:check`, `npm run lint`, `npm run build` | `FrontendCI.yml` → `lint-and-build` |
 
-`make quality` runs all four Python checks, and `make format` auto-fixes what it
-can. Backend CI runs on changes to `packages/`, `services/`, the root
-`pyproject.toml`, `uv.lock` or `docker-compose.yml`. Frontend CI runs on changes
-to `frontend/`.
+`make quality` runs all four Python checks (lint, format check, typecheck, tests),
+and `make format` auto-fixes what it can. Backend CI runs on pushes that change
+`packages/`, `services/`, the root `pyproject.toml`, `uv.lock`,
+`docker-compose.yml` or the workflow itself, and on every pull request to `main`.
+Frontend CI runs on changes to `frontend/`.
 
-There are no service tests yet, so `make test` (and therefore `make quality`)
-fails ("no tests ran", exit code 5). When you add the first test under
-`services/<name>/tests/`, add a pytest job to `BackendCI.yml` too.
+The backend and pipeline tests live in `services/backend/tests/` and
+`services/pipeline/tests/`. They don't need a database: they fake the clients and
+sessions. CI doesn't run them yet, so run `make test` before pushing; adding a
+pytest job to `BackendCI.yml` is still to do.

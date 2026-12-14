@@ -11,13 +11,14 @@ its own database (**OrionDB**), and serves them to a React dashboard.
 
 ## What it does
 
-- **Browse runs.** See every run recorded in Penelope and which ones Orion has
-  already processed.
-- **Process a run.** Trigger the pipeline for a run from the dashboard and watch
-  its status. Jobs are queued and handled in the background, and re-running a run
-  replaces its old output.
-- **Explore sensor data.** View a run's sensor readings under consistent, clean
-  sensor names and units.
+- **Browse runs.** See runs on a month calendar, with each day's runs, their
+  status, lap count and best lap in a side panel. Runs can be searched and renamed.
+- **Process a run.** Queue the pipeline for a run and watch its status. Jobs are
+  queued and handled in the background, and re-running a run replaces its old
+  output.
+- **Explore a run.** Open a run's dashboard: the car's estimated path on a track
+  map, its laps, and charts of any sensor. Pick laps to compare them side by side
+  against how far round the lap the car was, rather than against time.
 
 ## The pipeline
 
@@ -26,9 +27,11 @@ output and saves its own, so any step can be re-run on its own.
 
 | Step                | What it produces                                                   | Status      |
 | ------------------- | ------------------------------------------------------------------ | ----------- |
-| Clean               | Raw readings mapped to clean sensor names and units, GPS time corrected | Done        |
-| State estimation    | Estimated car state over the run                                   | Not started |
-| Laps                | Lap detection and per-lap data                                     | Not started |
+| Clean               | Raw readings mapped to clean sensor names, GPS time corrected      | Done        |
+| State estimation    | The car's estimated position every 10 ms                           | Done        |
+| Laps                | Where each lap starts and ends                                     | Done        |
+| Lap progress        | How far round the lap (0-100%) the car was at every position       | Done        |
+
 
 ## How it fits together
 
@@ -43,8 +46,8 @@ browser ──► dashboard ──► API ──► OrionDB      (Orion's own da
 
 - **Dashboard** (`frontend/`): React app for browsing runs, triggering the
   pipeline, and viewing data.
-- **API** (`services/backend/`): serves runs, sensors, and pipeline status to the
-  dashboard.
+- **API** (`services/backend/`): serves runs, laps, positions, sensor data and
+  pipeline status to the dashboard.
 - **Pipeline** (`services/pipeline/`): an API that queues processing jobs, and a
   worker that runs them.
 - **Shared core** (`packages/orion_core/`): settings, database models, and
@@ -67,3 +70,6 @@ Then open the dashboard at http://localhost:3000.
 - [DevREADME.md](DevREADME.md): architecture, services, configuration, local
   development, migrations, and CI.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design notes.
+- [docs/lap_detection.md](docs/lap_detection.md) and
+  [docs/lap_progress.md](docs/lap_progress.md): how laps and lap percentages are
+  computed.
